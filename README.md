@@ -1,4 +1,11 @@
-# GestãoPRO v5.99.2
+# GestãoPRO v5.100.0
+
+## Versão 5.100.0 — Calendário no Início
+- **Calendário:** novo no topo do Início, em faixa da semana (botão para abrir o mês inteiro; deslizar para trocar de semana/mês; botão "Hoje"). Cada dia mostra pontos: dourado = vendas, verde = recebido, vermelho = vencimentos, cinza = agendados.
+- **Cards do dia:** ao tocar num dia, "Desempenho do dia" (Vendas, Recebido, Gastos e novo Saldo do dia) e o card "Vencem" passam a mostrar aquele dia. Dia futuro mostra a previsão (Vencem, A cobrar, Visitas). Meta, Total a receber, Lucro, Gastos do mês, Caixa, Contas vencidas, Estoque baixo e Orçamentos continuam fixos.
+- **Agendados:** novo card com visitas/entregas e cobranças do dia, com resumo, "A cobrar / Recebido", status (Agendado, Atendido/Cobrado, Faltou, Não feito) e botões Feito, Adiar, Faltou e Editar. Visita vira "Atendido" sozinha quando há venda do cliente no dia; cobrança vira "Cobrado" quando há pagamento. Promessas de pagamento entram como cobrança automática; fiado que vence no dia é sugerido com "Agendar cobrança".
+- **Nova ordem do Início:** alertas da análise, calendário, desempenho do dia, agendados, acesso rápido, meta do mês, cards do mês, alertas e listas.
+- **Dados:** novo `state.agenda` (migração v25, lista vazia). Arquivo novo: `02b-calendario.js`.
 
 ## Versão 5.99.2 — Margem da Análise igual à Precificação e tabela de custos fixos sem corte
 - **Análise de Dados:** a margem média enviada à IA agora usa o mesmo critério da Precificação (ficha técnica atual, produtos ativos, custo MP + fixos rateados). Antes era a média do custo gravado em cada venda, e uma venda antiga com custo errado derrubava o número (ex.: -101%) e gerava alerta falso de "cadastrar custo". Itens avulsos e brindes ficam fora. O pacote também informa quantos produtos estão sem ficha técnica. Nenhum dado das vendas foi alterado.

@@ -105,7 +105,8 @@ const DEFAULT_STATE = {
   movEstoque:[],
   semiacabados:[],
   renegociacoes:[],
-  nextId:{clientes:4,produtos:9,materias:15,vendas:6,pagamentos:2,producoes:2,financeiro:4,fornecedores:4,compras:1,baixasEstoque:1,semiacabados:1,entradasEstoque:1,rotas:3,pagamentosFornecedor:1,movEstoque:1,crmLeads:1,crmNegocios:1,crmAtividades:1,crmNotas:1,crmModelos:6,crmFunis:2,crmEtapas:1,crmSegmentos:1,crmAutomacoes:1,crmFila:1,bancoContas:1,bancoTransacoes:1},
+  agenda:[],
+  nextId:{agenda:1,clientes:4,produtos:9,materias:15,vendas:6,pagamentos:2,producoes:2,financeiro:4,fornecedores:4,compras:1,baixasEstoque:1,semiacabados:1,entradasEstoque:1,rotas:3,pagamentosFornecedor:1,movEstoque:1,crmLeads:1,crmNegocios:1,crmAtividades:1,crmNotas:1,crmModelos:6,crmFunis:2,crmEtapas:1,crmSegmentos:1,crmAutomacoes:1,crmFila:1,bancoContas:1,bancoTransacoes:1},
   crmNotas:[],
   crmModelos:crmModelosSemente(),
   crmFunis:crmFunisPadrao(),
@@ -243,10 +244,12 @@ let _avisouFalhaGravacao = false;
 //        e state.crmAutoLimite (envios por dia) — v5.49.
 //   23 → aba Banco: state.bancoContas, state.bancoTransacoes e state.bancoAtivo (aba escondida
 //        do menu até ser ativada em Backup e manutenção) — v5.52. Listas nascem vazias.
-//   24 → (versão atual) crédito do fiado — v5.54: state.credito (regras ativas, limites por nível, parcela de R$ 50
+//   24 → crédito do fiado — v5.54: state.credito (regras ativas, limites por nível, parcela de R$ 50
 //        a cada 30 dias, datas da revisão de 60 dias). Clientes ganham nivelCredito/limiteCredito, mas sem migrar
 //        registros: campo ausente = Nível 0 (só à vista), igual às outras convenções "ausente = padrão".
-const SCHEMA_VERSION = 24;
+//   25 → (versão atual) calendário do Início — v5.100.0: state.agenda (visitas/entregas e cobranças agendadas por dia).
+//        Lista nasce vazia; nextId.agenda continua do maior id existente.
+const SCHEMA_VERSION = 25;
 
 // Cada entrada descreve como migrar DA versão N para N+1.
 // Recebe o objeto parsed e retorna o objeto transformado.
@@ -430,6 +433,12 @@ const MIGRATIONS = {
   23: (d) => {
     d.credito = { ativo:true, limites:[0,80,130,200], parcelaValor:50, parcelaDias:30, revisarDias:60, vigenteDesde:null, revisadoEm:null, ...(d.credito||{}) };
     return d;
+  },  // v24 → v25: calendário do Início (v5.100.0) — agenda começa vazia
+  24: (d) => {
+    if(!Array.isArray(d.agenda)) d.agenda = [];
+    d.nextId = { ...(d.nextId||{}) };
+    if(!(d.nextId.agenda>0)) d.nextId.agenda = d.agenda.reduce((m,a)=>Math.max(m,a.id||0),0)+1;
+    return d;
   },
 };
 
@@ -452,7 +461,7 @@ function migrarDados(parsed) {
 // real de arquivo malformado (ex: alguém editou o JSON na mão e trocou um array por objeto).
 const CAMPOS_BACKUP_ESPERADOS={clientes:'array',produtos:'array',vendas:'array',materias:'array',
   financeiro:'array',compras:'array',fornecedores:'array',pagamentos:'array',producoes:'array',movEstoque:'array',
-  fichas:'object',nextId:'object',credito:'object',cartoes:'object',automacaoDisparos:'object',crmSegmentos:'array',crmAutomacoes:'array',crmFila:'array',crmLeads:'array',crmNegocios:'array',crmAtividades:'array',crmNotas:'array',crmModelos:'array',crmFunis:'array',bancoContas:'array',bancoTransacoes:'array'};
+  fichas:'object',nextId:'object',credito:'object',cartoes:'object',automacaoDisparos:'object',crmSegmentos:'array',crmAutomacoes:'array',crmFila:'array',crmLeads:'array',crmNegocios:'array',crmAtividades:'array',crmNotas:'array',agenda:'array',crmModelos:'array',crmFunis:'array',bancoContas:'array',bancoTransacoes:'array'};
 function validarShapeBackup(obj){
   if(!obj||typeof obj!=='object'||Array.isArray(obj)) return false;
   for(const campo in CAMPOS_BACKUP_ESPERADOS){
@@ -496,6 +505,7 @@ function carregarDados(){
       if(!state.semiacabados) state.semiacabados=[];
       if(!state.rotas) state.rotas=[];
       if(!Array.isArray(state.renegociacoes)) state.renegociacoes=[];
+      if(!Array.isArray(state.agenda)) state.agenda=[];
       if(!state.pagamentosFornecedor) state.pagamentosFornecedor=[];
       if(!Array.isArray(state.movEstoque)) state.movEstoque=[];
       ['crmLeads','crmNegocios','crmAtividades'].forEach(k=>{ if(!Array.isArray(state[k])) state[k]=[]; });

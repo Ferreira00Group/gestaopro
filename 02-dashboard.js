@@ -192,6 +192,8 @@ function renderDashboard(){
     <div class="history-info"><div class="title">${escapeHtml(i.title)}</div><div class="sub">${fmtDate(i.data)} · ${escapeHtml(i.sub)}</div></div>
     ${i.val!==null?`<div class="history-amount ${i.val>0?'pos':'neg'}">${i.val>0?'+':''}${fmt(Math.abs(i.val))}</div>`:''}
   </div>`).join('');}
+  // v5.100.0: calendário e cards do dia escolhido (sobrescreve Desempenho do dia e Vencem hoje)
+  if(typeof calRenderTudo==='function') calRenderTudo(true);
 }
 
 // ============ META DE VENDAS ============
