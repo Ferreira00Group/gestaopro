@@ -763,7 +763,7 @@ function getExtratoCliente(clienteId){
   }));
   state.pagamentos.filter(p=>p.clienteId==clienteId).forEach(p=>mov.push({
     data:p.data||'',ord:1,id:p.id,tipo:'pagamento',forma:p.forma||'',
-    desc:'Pagou ('+(p.forma||'—')+')'+(p.obs?' — '+p.obs:''),
+    desc:p.desconto?('Desconto concedido'+(p.obs&&p.obs!=='Desconto concedido'?' — '+p.obs:'')):('Pagou ('+(p.forma||'—')+')'+(p.obs?' — '+p.obs:'')),
     debito:0,credito:p.valor||0
   }));
   // renegociações (v5.42): crédito da dívida antiga + débito da nova
@@ -842,7 +842,7 @@ function reciboPixHtml(v,sit){
 function gerarTextoComprovante(i){
   const c=getCliente(i.clienteId);
   const totalRecebido=round2(i.valor+(i.encargo||0));
-  return `🧾 *Comprovante de pagamento — GestãoPRO*\n\nCliente: ${c.nome}\nData: ${fmtDate(i.data)}\nForma: ${i.forma}\nValor pago: ${fmt(i.valor)}${i.encargo>0?`\nJuros/multa: ${fmt(i.encargo)}\n*Total recebido: ${fmt(totalRecebido)}*`:''}\n\n${i.saldoRestante>0.009?`*Saldo restante: ${fmt(i.saldoRestante)}*`:'✅ *Saldo quitado!*'}\n\nObrigado! 😊`;
+  return `🧾 *Comprovante de pagamento — GestãoPRO*\n\nCliente: ${c.nome}\nData: ${fmtDate(i.data)}\nForma: ${i.forma}\nValor pago: ${fmt(i.valor)}${i.desconto>0?`\nDesconto concedido: ${fmt(i.desconto)}`:''}${i.encargo>0?`\nJuros/multa: ${fmt(i.encargo)}\n*Total recebido: ${fmt(totalRecebido)}*`:''}\n\n${i.saldoRestante>0.009?`*Saldo restante: ${fmt(i.saldoRestante)}*`:'✅ *Saldo quitado!*'}\n\nObrigado! 😊`;
 }
 function perguntarComprovante(i){
   confirmarAcao(`Pagamento registrado. Enviar o comprovante de ${fmt(i.valor)} para ${getCliente(i.clienteId).nome} por WhatsApp?`,

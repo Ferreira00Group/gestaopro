@@ -2309,3 +2309,17 @@ body:has(#qa-sheet.open) #btn-flutuante-ia{display:none!important}
 .cal-m-chip{display:inline-flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border-radius:10px;border:1px solid rgba(201,162,75,.55);background:var(--gold-soft);font-size:13px;font-weight:700}
 .cal-m-chip button{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;border:0;background:rgba(255,255,255,.08);color:var(--text);cursor:pointer}
 .cal-m-chip .ic{width:13px;height:13px}
+
+/* ===== v5.100.1 — Folha de escolha do valor a cobrar ===== */
+.cob-opcoes{display:flex;flex-direction:column;gap:8px}
+.cob-op{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:12px;border:1.5px solid var(--border);background:var(--card-2);cursor:pointer}
+.cob-op.on{border-color:var(--gold);background:var(--gold-soft)}
+.cob-op.desc .cob-rot{color:var(--gold-2)}
+.cob-radio{flex:none;width:18px;height:18px;border-radius:50%;border:2px solid var(--muted);position:relative}
+.cob-op.on .cob-radio{border-color:var(--gold)}
+.cob-op.on .cob-radio::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--gold)}
+.cob-info{flex:1;min-width:0}
+.cob-rot{font-size:13px;font-weight:700;color:var(--text)}
+.cob-det{font-size:11px;color:var(--muted);margin-top:1px}
+.cob-val{flex:none;font-size:14px;font-weight:800;color:var(--text)}
+.cob-in{flex:none;width:110px;height:36px;padding:0 10px;text-align:right}

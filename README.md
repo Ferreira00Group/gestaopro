@@ -1,4 +1,13 @@
-# GestãoPRO v5.100.0
+# GestãoPRO v5.100.1
+
+## Versão 5.100.1 — Cobrança com escolha de valor, mensagem nova e descontos
+- **Escolha do valor antes de enviar:** o botão de WhatsApp da cobrança abre uma folha com as opções: Pagar o que venceu, Próxima parcela (quando nada está vencido), Total em aberto, Quitar tudo com desconto, Antecipar parcela com desconto e Outro valor. A escolha vale só para aquele envio e não altera a dívida. O valor escolhido também é o do Pix.
+- **Mensagem nova:** um bloco por compra ou renegociação (a origem fica no título e as parcelas embaixo, com dias de atraso), ano só quando não é o atual, destaque "Para pagar hoje" / "Próximo vencimento" antes do total.
+- **Pix separado:** a mensagem traz titular e chave; o código copia e cola vai em uma segunda mensagem (botão "Enviar código Pix" ou "Só copiar o código"), porque o WhatsApp aceita uma mensagem por vez.
+- **Descontos (Regras de crédito):** 10% para quitar tudo (sobre o total em aberto) e 5% para antecipar parcela (sobre a própria parcela, só quando nada está vencido). 0 desliga. Juros e multa nunca entram no desconto.
+- **Receber com desconto:** o modal Registrar Pagamento ganhou o campo "Desconto concedido" e atalhos "Quitar tudo" e "Antecipar parcela". O desconto vira um registro à parte (forma "Desconto"), baixa a dívida, não entra no caixa e é abatido do Lucro do mês, do relatório e do fechamento (linha "Descontos concedidos"). Excluir o lançamento do pagamento no Financeiro desfaz o desconto ligado.
+- **Calendário:** a linha "A cobrar" do card Agendados só aparece quando há valor a cobrar.
+- **Arquivos:** novo `04c-cobranca-valor.js`; `cobrarWhatsapp` saiu do `04-vendas.js` e foi para ele.
 
 ## Versão 5.100.0 — Calendário no Início
 - **Calendário:** novo no topo do Início, em faixa da semana (botão para abrir o mês inteiro; deslizar para trocar de semana/mês; botão "Hoje"). Cada dia mostra pontos: dourado = vendas, verde = recebido, vermelho = vencimentos, cinza = agendados.

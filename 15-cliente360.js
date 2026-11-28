@@ -121,7 +121,7 @@ function c360Linha(c){
     if(v.tipo==='orcamento') ev.push({d:v.data,o:v.id,ic:'file-text',t:'Orçamento '+fmt(v.total),s:nomes+(v.statusOrc==='aprovado'?' · aprovado':' · rascunho')});
     else ev.push({d:v.data,o:v.id,ic:'shopping-cart',t:'Venda '+fmt(v.total),s:nomes+' · '+formaLabel(v.forma||'')+(v.status==='pago'?' · pago':' · em aberto')});
   });
-  state.pagamentos.filter(p=>p.clienteId===c.id&&p.data).forEach(p=>ev.push({d:p.data,o:p.id,ic:'banknote',t:'Pagamento recebido '+fmt(p.valor),s:p.forma||'',cor:'var(--green)'}));
+  state.pagamentos.filter(p=>p.clienteId===c.id&&p.data).forEach(p=>ev.push({d:p.data,o:p.id,ic:'banknote',t:(p.desconto?'Desconto concedido ':'Pagamento recebido ')+fmt(p.valor),s:p.desconto?(p.obs||''):(p.forma||''),cor:'var(--green)'}));
   state.crmNegocios.filter(n=>n.clienteId===c.id).forEach(n=>{
     ev.push({d:n.criadoEm||'',o:n.id,ic:'handshake',t:'Negócio: '+n.titulo,s:fmt(n.valor)});
     if(n.fechadoEm) ev.push({d:n.fechadoEm,o:n.id+0.5,ic:n.etapa==='ganho'?'trophy':'x-circle',t:(n.etapa==='ganho'?'Negócio ganho: ':'Negócio perdido: ')+n.titulo,s:n.etapa==='perdido'&&n.motivoPerda?'Motivo: '+n.motivoPerda:fmt(n.valor),cor:n.etapa==='ganho'?'var(--green)':'var(--red)'});

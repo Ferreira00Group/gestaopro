@@ -177,7 +177,7 @@ function excluirLancamento(id){
     : 'Excluir este lançamento?';
   confirmarAcao(textoConfirmacao,()=>{
     if(f && f.pagamentoId){
-      state.pagamentos=state.pagamentos.filter(p=>p.id!==f.pagamentoId);
+      state.pagamentos=state.pagamentos.filter(p=>p.id!==f.pagamentoId&&p.descontoDe!==f.pagamentoId); // v5.100.1: leva junto o desconto ligado
       state.financeiro=state.financeiro.filter(x=>x.pagamentoId!==f.pagamentoId); // inclui o encargo ligado ao pagamento
     }
     if(f && f.pagamentoFornecedorId){
@@ -221,17 +221,18 @@ function gerarRelatorio(){
   const pagPeriodo=state.pagamentos.filter(p=>p.data>=inicio&&p.data<=fim);
   const receita=vendasPeriodo.reduce((s,v)=>s+v.total,0);
   const despesas=finPeriodo.filter(f=>f.tipo==='saida'&&!f.retirada).reduce((s,f)=>s+f.valor,0);
-  const recebimentos=pagPeriodo.reduce((s,p)=>s+p.valor,0);
-  const lucro=receita-despesas;
+  const recebimentos=pagPeriodo.filter(p=>!p.desconto).reduce((s,p)=>s+p.valor,0);
+  const descontosPeriodo=pagPeriodo.filter(p=>p.desconto).reduce((s,p)=>s+p.valor,0); // v5.100.1: dinheiro que não entrou
+  const lucro=receita-despesas-descontosPeriodo;
   document.getElementById('rel-receita').textContent=fmt(receita);
   document.getElementById('rel-vendas-count').textContent=vendasPeriodo.length+' vendas';
   document.getElementById('rel-despesas').textContent=fmt(despesas);
   document.getElementById('rel-saidas-count').textContent=finPeriodo.filter(f=>f.tipo==='saida').length+' saídas';
   document.getElementById('rel-recebimentos').textContent=fmt(recebimentos);
-  document.getElementById('rel-pag-count').textContent=pagPeriodo.length+' pagamentos';
+  document.getElementById('rel-pag-count').textContent=pagPeriodo.filter(p=>!p.desconto).length+' pagamentos';
   document.getElementById('rel-lucro').textContent=fmt(Math.abs(lucro));
   document.getElementById('rel-lucro').style.color=lucro>=0?'var(--green)':'var(--red)';
-  document.getElementById('rel-lucro-sub').textContent=lucro>=0?'Lucro ✓':'Prejuízo ⚠️';
+  document.getElementById('rel-lucro-sub').textContent=(lucro>=0?'Lucro ✓':'Prejuízo ⚠️')+(descontosPeriodo>0.009?' (após '+fmt(descontosPeriodo)+' de descontos)':'');
 
   // Clientes Novos + CAC — dataCadastro só existe em clientes criados a partir da v5.20.0
   // (ver salvarCliente/confirmarImportarClientes/salvarNovoClienteInline); clientes legados

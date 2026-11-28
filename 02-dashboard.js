@@ -77,7 +77,8 @@ function renderDashboard(){
   dashSet('dash-gastos-mes',fmt(gastosMes));
   dashSet('dash-gastos-mes-insumos',fmt(dashSoma(saidasMes.filter(dashEhInsumo))));
   // Lucro = vendas do mês − gastos do mês; % = margem real (lucro ÷ vendas)
-  const lucro=totalVendasMes-gastosMes;
+  const descontosMes=state.pagamentos.filter(p=>p.desconto&&p.data&&p.data.startsWith(mesAtual)).reduce((a,p)=>a+p.valor,0); // v5.100.1
+  const lucro=totalVendasMes-gastosMes-descontosMes;
   const margem=totalVendasMes>0?(lucro/totalVendasMes)*100:0;
   const elCx=document.getElementById('dash-caixa-atual');
   if(elCx) elCx.style.color=caixaAtual<0?'var(--red)':'';
@@ -183,7 +184,7 @@ function renderDashboard(){
   const hist=document.getElementById('dash-historico');
   const items=[
     ...state.vendas.map(v=>({type:'sale',data:v.data,title:'Venda — '+v.itens.map(it=>nomeItemVenda(it)).join(', '),sub:getCliente(v.clienteId).nome+' · '+v.itens.reduce((s,it)=>s+it.qtd,0)+' un.',val:v.total})),
-    ...state.pagamentos.map(p=>({type:'pay',data:p.data,title:'Pagamento recebido',sub:getCliente(p.clienteId).nome+' · '+p.forma,val:p.valor})),
+    ...state.pagamentos.filter(p=>!p.desconto).map(p=>({type:'pay',data:p.data,title:'Pagamento recebido',sub:getCliente(p.clienteId).nome+' · '+p.forma,val:p.valor})),
     ...state.producoes.map(p=>({type:'prod',data:p.data,title:'Produção — '+getNomeCompletoItem(p.produtoId,p.varianteId),sub:p.qtd+' unidades produzidas',val:null})),
   ].sort((a,b)=>b.data.localeCompare(a.data)).slice(0,8);
   if(items.length===0){hist.innerHTML='<div class="empty-state"><div class="icon"><i data-lucide="inbox"></i></div><p>Sem movimentações</p></div>';}

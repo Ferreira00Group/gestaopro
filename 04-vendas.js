@@ -1592,6 +1592,7 @@ function abrirPagamento(clienteId){
   document.getElementById('pag-encargo-wrap').style.display=encAtivo?'block':'none';
   document.getElementById('pag-encargo').value=(encAtivo&&enc.total>0)?enc.total.toFixed(2):'';
   document.getElementById('pag-encargo-info').textContent=(encAtivo&&enc.total>0)?`Calculado: multa ${fmt(enc.multa)} + juros ${fmt(enc.juros)}. Pode editar ou zerar.`:'Sem encargos calculados para este cliente.';
+  pagDescontoMontar(clienteId);
   document.getElementById('modal-pagamento').classList.add('open');
 }
 // "Receber tudo": preenche o saldo todo (principal) e o encargo calculado, se estiver ligado
@@ -1610,7 +1611,9 @@ function receberTudo(){
 function calcRestante(){
   const saldo=getSaldoCliente(document.getElementById('pag-cliente-id').value);
   const pago=parseFloat(document.getElementById('pag-valor').value)||0;
-  document.getElementById('pag-restante').value=fmt(Math.max(0,saldo-pago));
+  const dEl=document.getElementById('pag-desconto');
+  const desc=dEl?(parseFloat(dEl.value)||0):0;
+  document.getElementById('pag-restante').value=fmt(Math.max(0,saldo-pago-desc));
 }
 function registrarPagamento(){
   const clienteId=parseInt(document.getElementById('pag-cliente-id').value);
@@ -1621,6 +1624,10 @@ function registrarPagamento(){
   const saldo=getSaldoCliente(clienteId);
   if(!valor||valor<=0){showToast('Informe o valor pago','red');return;}
   if(valor>saldo){showToast('Valor maior que o saldo devedor','red');return;}
+  const dEl=document.getElementById('pag-desconto');
+  const desconto=(dEl&&document.getElementById('pag-desc-wrap').style.display!=='none')?round2(parseFloat(dEl.value)||0):0;
+  if(desconto<0){showToast('Desconto não pode ser negativo','red');return;}
+  if(round2(valor+desconto)>round2(saldo)+0.009){showToast('Valor + desconto maior que o saldo devedor','red');return;}
   const encWrap=document.getElementById('pag-encargo-wrap');
   const encCobrado=(encWrap&&encWrap.style.display!=='none')?round2(parseFloat(document.getElementById('pag-encargo').value)||0):0;
   if(encCobrado<0){showToast('Juros/multa não pode ser negativo','red');return;}
@@ -1632,76 +1639,20 @@ function registrarPagamento(){
   // senão o saldo devedor do cliente ficaria divergente do Financeiro
   state.financeiro.push({id:nextId('financeiro'),tipo:'entrada',desc:`Pagamento fiado — ${getCliente(clienteId).nome}`,valor,data,pagamentoId:pagId});
   if(encCobrado>0) state.financeiro.push({id:nextId('financeiro'),tipo:'entrada',desc:`Juros/multa de atraso — ${getCliente(clienteId).nome}`,valor:encCobrado,data,pagamentoId:pagId,encargo:true});
+  // v5.100.1: desconto concedido = baixa da dívida sem entrada no caixa (registro à parte, ligado ao pagamento)
+  if(desconto>0) state.pagamentos.push({id:nextId('pagamentos'),clienteId,valor:desconto,forma:'Desconto',obs:obs||'Desconto concedido',data,desconto:true,descontoDe:pagId});
   marcarAlterado();
-  showToast(`Pagamento de ${fmt(valor)} registrado!${encCobrado>0?' + '+fmt(encCobrado)+' de encargos':''}`,'green');
+  showToast(`Pagamento de ${fmt(valor)} registrado!${encCobrado>0?' + '+fmt(encCobrado)+' de encargos':''}${desconto>0?' · desconto de '+fmt(desconto):''}`,'green');
   closeModal('modal-pagamento');
   const pg=document.querySelector('.page.active');
   if(pg) render(pg.id.replace('page-',''));
   // oferece enviar o comprovante por WhatsApp (v5.38)
-  const infoComp={clienteId,valor,encargo:encCobrado,forma,data,saldoRestante:getSaldoCliente(clienteId)};
+  const infoComp={clienteId,valor,encargo:encCobrado,desconto,forma,data,saldoRestante:getSaldoCliente(clienteId)};
   setTimeout(()=>perguntarComprovante(infoComp),250);
 }
 
 // ============ WHATSAPP ============
-function cobrarWhatsapp(clienteId){
-  const c=getCliente(clienteId);
-  const saldo=getSaldoCliente(clienteId);
-  const hoje=today();
-  // Tudo que ainda está em aberto (compras e parcelas de renegociação), do que vence primeiro ao último
-  const unidades=getUnidadesFiadoFlat()
-    .filter(u=>u.clienteId==clienteId&&u.status!=='pago'&&u.valorRestante>0.009)
-    .sort((a,b)=>(a.vencimento||'').localeCompare(b.vencimento||'')||(a.data||'').localeCompare(b.data||'')||((a.parcelaNum||0)-(b.parcelaNum||0)));
-  const itensTxt=v=>(v.itens||[]).filter(it=>!it.brinde).map(it=>nomeItemVenda(it)+' ('+it.qtd+'x)').join(', ')||'Venda';
-  const linhaUn=(u,mostrarVenc)=>{
-    let txt;
-    if(u.renegociacaoId){
-      txt=`Renegociação de ${fmtDate(u.data)} — parcela ${u.parcelaNum}/${u.parcelaTotal}`;
-    } else {
-      const v=state.vendas.find(x=>x.id===u.vendaId);
-      txt=`${fmtDate(u.data)} — ${v?itensTxt(v):'Venda'}`+(u.parcelaNum?` (parcela ${u.parcelaNum}/${u.parcelaTotal})`:'');
-    }
-    if(mostrarVenc&&u.vencimento) txt+=` — venc. ${fmtDate(u.vencimento)}`;
-    txt+=` = ${fmt(u.valor)}`;
-    // pagamento parcial: mostra quanto já foi pago e quanto resta
-    if(u.valorPago>0.009) txt+=` (já pago ${fmt(u.valorPago)} · resta ${fmt(u.valorRestante)})`;
-    return '• '+txt;
-  };
-  const atraso=unidades.filter(u=>u.vencimento&&u.vencimento<hoje);
-  const venceHoje=unidades.filter(u=>u.vencimento===hoje);
-  const semData=unidades.filter(u=>!u.vencimento);
-  const aVencer=unidades.filter(u=>u.vencimento&&u.vencimento>hoje);
-  const blocos=[];
-  if(atraso.length) blocos.push('⚠️ *Em atraso*\n'+atraso.map(u=>linhaUn(u,true)).join('\n'));
-  if(venceHoje.length) blocos.push(`🔔 *Vence hoje (${fmtDate(hoje)})*\n`+venceHoje.map(u=>linhaUn(u,false)).join('\n'));
-  if(semData.length) blocos.push('📋 *Em aberto*\n'+semData.map(u=>linhaUn(u,false)).join('\n'));
-  if(aVencer.length) blocos.push('📅 *A vencer*\n'+aVencer.map(u=>linhaUn(u,true)).join('\n'));
-  const lista=blocos.length?blocos.join('\n\n'):`• Saldo em aberto = ${fmt(saldo)}`;
-  // Quanto é devido agora (vencido + hoje + sem data). Só destaca se for menos que o total.
-  const agora=valorDevidoAgora(clienteId,hoje);
-  let totais=`*Total em aberto: ${fmt(saldo)}*`;
-  if(agora>0.009&&agora<saldo-0.009) totais+=`\n*Para pagar hoje: ${fmt(agora)}*`;
-  // De quais compras vieram as parcelas de renegociação (inclui renegociações que substituíram outras)
-  const origemDe=(rid,vistos)=>{
-    vistos=vistos||new Set(); if(vistos.has(rid)) return []; vistos.add(rid);
-    let vs=state.vendas.filter(v=>v.renegociadaId===rid);
-    (state.renegociacoes||[]).filter(r=>r.substituidaPor===rid).forEach(r=>{ vs=vs.concat(origemDe(r.id,vistos)); });
-    return vs;
-  };
-  const origemTxt=(state.renegociacoes||[])
-    .filter(r=>r.clienteId==clienteId&&!r.substituidaPor&&unidades.some(u=>u.renegociacaoId===r.id))
-    .map(r=>{
-      const vs=origemDe(r.id).sort((a,b)=>(a.data||'').localeCompare(b.data||''));
-      if(!vs.length) return '';
-      return `_Renegociação de ${fmtDate(r.data)}, referente a:_\n`+vs.map(v=>`_• ${fmtDate(v.data)} — ${itensTxt(v)} = ${fmt(v.total)}_`).join('\n');
-    }).filter(Boolean).join('\n\n');
-  const enderecoLinha=(c.end||c.referencia)?`\n📍 Endereço: ${c.end||''}${c.end&&c.referencia?' — ':''}${c.referencia||''}`:'';
-  const enc=calcEncargosCliente(clienteId);
-  const encTxt=enc.total>0?`\n\n⚠️ *Encargos de atraso:* ${fmt(enc.total)}\n(multa ${fmt(enc.multa)} + juros ${fmt(enc.juros)})\n*Total com encargos: ${fmt(saldo+enc.total)}*`:'';
-  const msg=`Olá ${c.nome}! 👋${enderecoLinha}\n\nPassando para lembrar do seu saldo em aberto.\n\n${lista}\n\n${totais}${encTxt}${origemTxt?'\n\n'+origemTxt:''}${pixBlocoCobrancaAgora(clienteId)}\n\nQualquer dúvida estou à disposição! 😊`;
-  const tel=c.tel.replace(/\D/g,'');
-  window.open(`https://wa.me/55${tel}?text=${encodeURIComponent(msg)}`,'_blank');
-  registrarCobranca(clienteId); // guarda a data da última cobrança (v5.38)
-}
+// cobrarWhatsapp(clienteId): agora em 04c-cobranca-valor.js (folha de escolha do valor + mensagem nova)
 
 // ============ IMPORTAR PEDIDOS — leitura + preview (v5.33.0, etapa 3) ============
 // Formato de cada linha:  CLIENTE, PRODUTO:QTD; PRODUTO:QTD, OBSERVAÇÃO

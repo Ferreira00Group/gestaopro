@@ -371,9 +371,10 @@ function calcularSnapshotMes(mes){
   const custosFixos=(state.custosFixos||[]).reduce((s,c)=>s+(c.valor||0),0);
   const outrasSaidas=finSaidas.reduce((s,f)=>s+f.valor,0);
   const entradasExtras=finEntradas.reduce((s,f)=>s+f.valor,0);
-  const recebimentosFiado=pagamentos.reduce((s,p)=>s+p.valor,0);
+  const recebimentosFiado=pagamentos.filter(p=>!p.desconto).reduce((s,p)=>s+p.valor,0);
+  const descontosConcedidos=pagamentos.filter(p=>p.desconto).reduce((s,p)=>s+p.valor,0); // v5.100.1
   const lucroBruto=receita-custoMP;
-  const lucroLiquido=lucroBruto-custosFixos-outrasSaidas+entradasExtras;
+  const lucroLiquido=lucroBruto-custosFixos-outrasSaidas+entradasExtras-descontosConcedidos;
   const margemLiq=receita>0?(lucroLiquido/receita*100):0;
 
   // inadimplência no momento do fechamento (por parcela/unidade de dívida em aberto, valor
@@ -381,7 +382,7 @@ function calcularSnapshotMes(mes){
   const hoje=today();
   const inadimplentesValor=getUnidadesFiadoFlat().filter(u=>u.status!=='pago'&&u.vencimento&&u.vencimento<=mes+'-31').reduce((s,u)=>s+u.valorRestante,0);
 
-  return {mes,receita,custoMP,custosFixos,outrasSaidas,entradasExtras,recebimentosFiado,lucroBruto,lucroLiquido,margemLiq,inadimplentesValor,vendasCount:vendas.length,comprasCount:compras.length};
+  return {mes,receita,custoMP,custosFixos,outrasSaidas,descontosConcedidos,entradasExtras,recebimentosFiado,lucroBruto,lucroLiquido,margemLiq,inadimplentesValor,vendasCount:vendas.length,comprasCount:compras.length};
 }
 
 function renderSnapshotFechamento(snap, el, mostrarComparativo){
@@ -421,6 +422,7 @@ function renderSnapshotFechamento(snap, el, mostrarComparativo){
           {l:'(−) Custo de MP',v:snap.custoMP,va:snapAnt?.custoMP,cor:snap.custoMP>0?'var(--red)':'var(--muted)'},
           {l:'(−) Custos Fixos',v:snap.custosFixos,va:snapAnt?.custosFixos,cor:snap.custosFixos>0?'var(--red)':'var(--muted)'},
           {l:'(−) Outras Saídas',v:snap.outrasSaidas,va:snapAnt?.outrasSaidas,cor:snap.outrasSaidas>0?'var(--red)':'var(--muted)'},
+          ...((snap.descontosConcedidos>0.009||(snapAnt&&snapAnt.descontosConcedidos>0.009))?[{l:'(−) Descontos concedidos',v:snap.descontosConcedidos||0,va:snapAnt?.descontosConcedidos,cor:'var(--red)'}]:[]),
           {l:'= Lucro Líquido',v:snap.lucroLiquido,va:snapAnt?.lucroLiquido,bold:true,cor:snap.lucroLiquido>=0?'var(--green)':'var(--red)',sep:true,grande:true},
           {l:'Recebimentos Fiado (caixa)',v:snap.recebimentosFiado,va:snapAnt?.recebimentosFiado,cor:'var(--blue)'},
         ].map(row=>`

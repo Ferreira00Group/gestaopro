@@ -52,7 +52,7 @@ function calAgregar(){
     }
   });
   (state.pagamentos||[]).forEach(p=>{
-    if(p.data && !p.entradaVendaId) A.pagCli.add(p.data+'|'+p.clienteId);
+    if(p.data && !p.entradaVendaId && !p.desconto) A.pagCli.add(p.data+'|'+p.clienteId);
   });
   calAg().forEach(a=>{ (A.agenda[a.data] = A.agenda[a.data] || []).push(a); });
   (state.clientes||[]).forEach(c=>{
@@ -272,12 +272,12 @@ function calRenderAgendados(A){
   let recebido = 0;
   if(!futuro){
     const cobCli = new Set(itens.filter(i=>i.tipo==='cobranca').map(i=>String(i.clienteId)));
-    (state.pagamentos||[]).forEach(p=>{ if(p.data===d && !p.entradaVendaId && cobCli.has(String(p.clienteId))) recebido += p.valor||0; });
+    (state.pagamentos||[]).forEach(p=>{ if(p.data===d && !p.entradaVendaId && !p.desconto && cobCli.has(String(p.clienteId))) recebido += p.valor||0; });
   }
   const resumo = itens.length===0
     ? 'Ninguém agendado'
     : clis.size+' cliente'+(clis.size!==1?'s':'')+' · '+nVis+' visita'+(nVis!==1?'s':'')+' · '+nCob+' cobrança'+(nCob!==1?'s':'');
-  const linhaCobr = nCob>0
+  const linhaCobr = (nCob>0 && aCobrar>0.009)
     ? '<div class="cal-cobr"><span>A cobrar <b>'+calMoney(aCobrar)+'</b></span>'+(futuro?'':'<span>Recebido <b style="color:var(--green)">'+calMoney(recebido)+'</b></span>')+'</div>'
     : '';
   const lista = itens.map(i=>{

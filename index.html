@@ -20,7 +20,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
-<link rel="stylesheet" href="styles.css?v=5.100.0">
+<link rel="stylesheet" href="styles.css?v=5.100.1">
 </head>
 <body>
 <div id="lock-screen" style="position:fixed;inset:0;z-index:99999;background:#0B0B0C;display:none;align-items:center;justify-content:center;padding:24px">
@@ -176,7 +176,7 @@
   <!-- AVISO DISCRETO: ALERTAS PENDENTES DA ANÁLISE -->
   <div id="dash-aviso-analise" style="display:none;background:rgba(201,162,75,0.08);border:1px solid rgba(201,162,75,0.3);border-radius:10px;padding:9px 14px;margin-bottom:12px;font-size:12.5px;align-items:center;justify-content:space-between;cursor:pointer" onclick="abrirAtalhoCopilotoIA()"></div>
 
-  <!-- CALENDÁRIO (v5.100.0): comanda os cards do dia -->
+  <!-- CALENDÁRIO (v5.100.1): comanda os cards do dia -->
   <div class="cal-card" id="cal-wrap"></div>
 
   <!-- DESEMPENHO DO DIA (segue o dia escolhido no calendário) -->
@@ -1768,6 +1768,11 @@
         <div class="form-group" style="margin:0"><label>Prazo entre parcelas (dias)</label><input class="form-control" id="cred-parc-dias" type="number" step="1" min="1" inputmode="numeric"></div>
       </div>
       <div style="font-size:11px;color:var(--muted);margin-bottom:12px">Compra até o valor da parcela = parcela única. Acima disso, parcelas cheias e o resto na última (ex.: R$ 80 = 50 + 30, vencendo em 30 e 60 dias).</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:4px">
+        <div class="form-group" style="margin:0"><label>Desconto para quitar tudo (%)</label><input class="form-control" id="cred-desc-quita" type="number" step="0.5" min="0" max="100" inputmode="decimal"></div>
+        <div class="form-group" style="margin:0"><label>Desconto para antecipar parcela (%)</label><input class="form-control" id="cred-desc-antecipa" type="number" step="0.5" min="0" max="100" inputmode="decimal"></div>
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:12px">Quitar tudo: % sobre o total em aberto. Antecipar: % sobre o valor da parcela que ainda não venceu. Aparecem como opção ao cobrar e ao receber. 0 desliga. Juros e multa não têm desconto. Padrão: 10% e 5%.</div>
       <div class="form-group" style="margin:0 0 4px"><label>Alerta de atraso no Início (% do Total a receber)</label><input class="form-control" id="cred-alerta-pct" type="number" step="1" min="1" max="100" inputmode="numeric"></div>
       <div style="font-size:11px;color:var(--muted);margin-bottom:12px">Quando o valor em atraso chegar a essa porcentagem do Total a receber, o card Contas Vencidas do Início acende em laranja. Padrão: 20%.</div>
       <div style="padding:10px 12px;background:var(--card-2);border-radius:8px;font-size:12px">
@@ -1922,6 +1927,31 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="modal-cobranca">
+  <div class="modal">
+    <div class="modal-header"><h3 id="cob-titulo">Cobrar cliente</h3><button class="modal-close" onclick="closeModal('modal-cobranca')"><i data-lucide="x" class="ic"></i></button></div>
+    <div class="modal-body">
+      <div id="cob-passo1">
+        <div style="font-size:12px;color:var(--muted);margin-bottom:10px" id="cob-resumo"></div>
+        <div class="form-group" style="margin-bottom:6px"><label>Qual valor cobrar?</label></div>
+        <div id="cob-opcoes" class="cob-opcoes"></div>
+        <div class="modal-footer">
+          <button class="btn btn-outline" onclick="closeModal('modal-cobranca')">Cancelar</button>
+          <button class="btn btn-whatsapp" onclick="cobEnviar()"><i data-lucide="message-circle" class="ic"></i> Enviar WhatsApp</button>
+        </div>
+      </div>
+      <div id="cob-passo2" style="display:none">
+        <div style="font-size:13px;margin-bottom:12px">Mensagem aberta no WhatsApp. O código Pix copia e cola vai separado, para o cliente copiar com um toque.</div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <button class="btn btn-whatsapp" onclick="cobEnviarPix()"><i data-lucide="qr-code" class="ic"></i> Enviar código Pix</button>
+          <button class="btn btn-outline" onclick="cobCopiarPix()"><i data-lucide="copy" class="ic"></i> Só copiar o código</button>
+          <button class="btn btn-outline" onclick="closeModal('modal-cobranca')">Fechar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-pagamento">
   <div class="modal">
     <div class="modal-header"><h3>Registrar Pagamento</h3><button class="modal-close" onclick="closeModal('modal-pagamento')"><i data-lucide="x" class="ic"></i></button></div>
@@ -1944,6 +1974,11 @@
       <div class="form-group" id="pag-encargo-wrap" style="display:none"><label>Juros/multa cobrados (R$)</label>
         <input class="form-control" id="pag-encargo" type="number" step="0.01" placeholder="0,00">
         <div style="font-size:11px;color:var(--muted);margin-top:4px" id="pag-encargo-info"></div>
+      </div>
+      <div class="form-group" id="pag-desc-wrap" style="display:none"><label>Desconto concedido (R$)</label>
+        <input class="form-control" id="pag-desconto" type="number" step="0.01" placeholder="0,00" oninput="calcRestante()">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px" id="pag-desc-btns"></div>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px">Abate da dívida e não entra no caixa. Sai do lucro do mês.</div>
       </div>
       <div class="form-group"><label>Forma</label>
         <select class="form-control" id="pag-forma"><option>Dinheiro</option><option>PIX</option><option>Cartão</option></select>
@@ -2668,37 +2703,38 @@
 })();
 </script>
 
-<script src="00a-config.js?v=5.100.0"></script>
-<script src="00-core.js?v=5.100.0"></script>
-<script src="lib-qrcode.js?v=5.100.0"></script>
-<script src="01-ui-nav.js?v=5.100.0"></script>
-<script src="02-dashboard.js?v=5.100.0"></script>
-<script src="02b-calendario.js?v=5.100.0"></script>
-<script src="03-clientes.js?v=5.100.0"></script>
-<script src="04-vendas.js?v=5.100.0"></script>
-<script src="04b-pix-extrato.js?v=5.100.0"></script>
-<script src="11b-meu-dia.js?v=5.100.0"></script>
-<script src="11c-promessa-reneg.js?v=5.100.0"></script>
-<script src="11d-aprovar-lote.js?v=5.100.0"></script>
-<script src="05-producao.js?v=5.100.0"></script>
-<script src="06-estoque.js?v=5.100.0"></script>
-<script src="07-precificacao.js?v=5.100.0"></script>
-<script src="08-compras-fornecedores.js?v=5.100.0"></script>
-<script src="09-financeiro-relatorios.js?v=5.100.0"></script>
-<script src="10-fab-inline.js?v=5.100.0"></script>
-<script src="10b-planejamento.js?v=5.100.0"></script>
-<script src="13-crm.js?v=5.100.0"></script>
-<script src="14-relacionamento.js?v=5.100.0"></script>
-<script src="15-cliente360.js?v=5.100.0"></script>
-<script src="16-automacoes.js?v=5.100.0"></script>
-<script src="17-banco.js?v=5.100.0"></script>
-<script src="18-credito.js?v=5.100.0"></script>
-<script src="19-conectores.js?v=5.100.0"></script>
-<script src="20-cartoes.js?v=5.100.0"></script>
-<script src="12-drive-backup.js?v=5.100.0"></script>
-<script src="11-app-init.js?v=5.100.0"></script>
-<script src="21-gemini-ia.js?v=5.100.0"></script>
-<script src="22-operacao-foco.js?v=5.100.0"></script>
+<script src="00a-config.js?v=5.100.1"></script>
+<script src="00-core.js?v=5.100.1"></script>
+<script src="lib-qrcode.js?v=5.100.1"></script>
+<script src="01-ui-nav.js?v=5.100.1"></script>
+<script src="02-dashboard.js?v=5.100.1"></script>
+<script src="02b-calendario.js?v=5.100.1"></script>
+<script src="03-clientes.js?v=5.100.1"></script>
+<script src="04-vendas.js?v=5.100.1"></script>
+<script src="04b-pix-extrato.js?v=5.100.1"></script>
+<script src="04c-cobranca-valor.js?v=5.100.1"></script>
+<script src="11b-meu-dia.js?v=5.100.1"></script>
+<script src="11c-promessa-reneg.js?v=5.100.1"></script>
+<script src="11d-aprovar-lote.js?v=5.100.1"></script>
+<script src="05-producao.js?v=5.100.1"></script>
+<script src="06-estoque.js?v=5.100.1"></script>
+<script src="07-precificacao.js?v=5.100.1"></script>
+<script src="08-compras-fornecedores.js?v=5.100.1"></script>
+<script src="09-financeiro-relatorios.js?v=5.100.1"></script>
+<script src="10-fab-inline.js?v=5.100.1"></script>
+<script src="10b-planejamento.js?v=5.100.1"></script>
+<script src="13-crm.js?v=5.100.1"></script>
+<script src="14-relacionamento.js?v=5.100.1"></script>
+<script src="15-cliente360.js?v=5.100.1"></script>
+<script src="16-automacoes.js?v=5.100.1"></script>
+<script src="17-banco.js?v=5.100.1"></script>
+<script src="18-credito.js?v=5.100.1"></script>
+<script src="19-conectores.js?v=5.100.1"></script>
+<script src="20-cartoes.js?v=5.100.1"></script>
+<script src="12-drive-backup.js?v=5.100.1"></script>
+<script src="11-app-init.js?v=5.100.1"></script>
+<script src="21-gemini-ia.js?v=5.100.1"></script>
+<script src="22-operacao-foco.js?v=5.100.1"></script>
 
 <!-- MODAL NOVO PRODUTO -->
 <div class="modal-overlay" id="modal-novo-produto">
