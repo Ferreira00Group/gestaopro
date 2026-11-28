@@ -86,15 +86,16 @@ function cobMontar(clienteId, escolha){
     if(!grupos.has(k)) grupos.set(k, []);
     grupos.get(k).push(u);
   });
-  const linha = u=>{
-    let quando;
-    if(!u.vencimento) quando = 'sem data';
-    else if(u.vencimento<hoje){ const n = diasEntre(u.vencimento, hoje); quando = 'venceu '+cobData(u.vencimento)+' (há '+n+' dia'+(n!==1?'s':'')+')'; }
-    else if(u.vencimento===hoje) quando = 'vence hoje';
-    else quando = cobData(u.vencimento);
-    const parcial = u.valorPago>0.009;
-    return '• '+cobParcelaTxt(u)+' — '+quando+' — '+(parcial ? fmt(u.valorRestante)+' (restante de '+fmt(u.valor)+')' : fmt(u.valor));
+  const quandoDe = u=>{
+    if(!u.vencimento) return 'sem data';
+    if(u.vencimento<hoje){ const n = diasEntre(u.vencimento, hoje); return 'venceu '+cobData(u.vencimento)+' (há '+n+' dia'+(n!==1?'s':'')+')'; }
+    if(u.vencimento===hoje) return 'vence hoje';
+    return cobData(u.vencimento);
   };
+  const parcial = u=>u.valorPago>0.009;
+  const linha = u=>'• '+cobParcelaTxt(u)+' — '+quandoDe(u)+' — '+(parcial(u) ? fmt(u.valorRestante)+' (restante de '+fmt(u.valor)+')' : fmt(u.valor));
+  const linhaDoc = u=>({l:cobParcelaTxt(u)+' — '+quandoDe(u), v:parcial(u)?fmt(u.valorRestante):fmt(u.valor), cor:(u.vencimento&&u.vencimento<hoje)?'red':(u.vencimento===hoje?'gold':undefined)});
+  const docSecoes = [];
   const blocos = [];
   grupos.forEach((us, k)=>{
     let titulo;
@@ -118,6 +119,7 @@ function cobMontar(clienteId, escolha){
     if(semData.length) partes.push('📋 *Em aberto*\n'+semData.map(linha).join('\n'));
     if(aVencer.length) partes.push('📅 *A vencer*\n'+aVencer.map(linha).join('\n'));
     blocos.push(partes.join('\n\n'));
+    docSecoes.push({titulo:docLimpa(titulo).replace(/\*/g,''), linhas:us.map(linhaDoc)});
   });
   const lista = blocos.length ? blocos.join('\n\n———\n\n') : '• Saldo em aberto = '+fmt(saldo);
 
@@ -149,8 +151,25 @@ function cobMontar(clienteId, escolha){
     pixPayloadTxt = pixPayload(valorPix, p);
     pixTxt = '\n\n💳 *Pix*'+(p.nome?' — '+p.nome:'')+' ('+pixTipoNome(p.tipo)+': '+pixChaveExibicao(p)+')\nO código copia e cola vai na próxima mensagem 👇';
   }
+  // modelo do print (mesmo conteúdo da mensagem, no padrão visual único)
+  const tot = fmt(saldo);
+  let docDest;
+  switch(escolha.id){
+    case 'vencido': docDest = {l:'Para pagar hoje', v:fmt(escolha.valor), cor:'gold', sub:'Total em aberto: '+tot}; break;
+    case 'proxima': docDest = {l:'Próximo vencimento '+cobData(escolha.un.vencimento), v:fmt(escolha.valor), cor:'gold', sub:'Total em aberto: '+tot}; break;
+    case 'quita': docDest = {l:'Quitando hoje você paga', v:fmt(escolha.valor), cor:'green', sub:escolha.pct+'% de desconto — economia de '+fmt(escolha.desconto)+' · Total em aberto: '+tot}; break;
+    case 'antecipa': docDest = {l:'Antecipando a '+cobParcelaTxt(escolha.un).toLowerCase()+' você paga', v:fmt(escolha.valor), cor:'green', sub:escolha.pct+'% de desconto — economia de '+fmt(escolha.desconto)+' · Total em aberto: '+tot}; break;
+    case 'total': docDest = O.tudoVencido ? {l:'Total em aberto', v:tot, cor:'red'} : {l:'Para quitar tudo hoje', v:tot, cor:'gold'}; break;
+    default: docDest = {l:'Para pagar hoje', v:fmt(escolha.valor), cor:'gold', sub:'Total em aberto: '+tot};
+  }
+  const docSecs = docSecoes.slice();
+  if(encTxt) docSecs.push({titulo:'ENCARGOS DE ATRASO', linhas:[{l:'Multa', v:fmt(enc.multa)}, {l:'Juros', v:fmt(enc.juros)}]
+    .concat(escolha.id==='quita' ? [{nota:'Os encargos não entram no desconto.'}] : [])
+    .concat([{sep:true}, {total:true, l:'Total com encargos', v:fmt(escolha.id==='quita' ? escolha.valor+enc.total : saldo+enc.total), cor:'red'}])});
+  const docObj = {sub:'Cobrança', cliente:docClienteBloco(c), secoes:docSecs, destaque:docDest};
+  if(pixPayloadTxt) docObj.pix = Object.assign(docPixCard(), {nota:'O código copia e cola vai na próxima mensagem'});
   const msg = 'Olá '+c.nome+'! 👋'+enderecoLinha+'\n\nPassando para lembrar do seu saldo em aberto.\n\n'+lista+'\n\n'+destaque+encTxt+pixTxt+'\n\nQualquer dúvida estou à disposição! 😊';
-  return {msg, pix:pixPayloadTxt};
+  return {msg, pix:pixPayloadTxt, doc:docObj};
 }
 
 // ───────── Folha de escolha do valor ─────────
@@ -162,8 +181,7 @@ function cobAbrir(clienteId){
   cobCtx = {clienteId, O, sel:O.padrao, outro:'', pix:''};
   document.getElementById('cob-titulo').textContent = 'Cobrar '+c.nome;
   document.getElementById('cob-resumo').textContent = 'Saldo em aberto '+fmt(O.saldo)+(O.agora>0.009?' · vencido/devido agora '+fmt(O.agora):' · nada vencido');
-  document.getElementById('cob-passo1').style.display = '';
-  document.getElementById('cob-passo2').style.display = 'none';
+  const lem = document.getElementById('cob-lembrar'); if(lem) lem.checked = false;
   cobRender();
   document.getElementById('modal-cobranca').classList.add('open');
 }
@@ -193,22 +211,26 @@ function cobEscolhaAtual(){
   }
   return o;
 }
-function cobEnviar(){
+async function cobEnviar(modo){
   if(!cobCtx) return;
   const esc = cobEscolhaAtual(); if(!esc) return;
-  const c = getCliente(cobCtx.clienteId);
-  const r = cobMontar(cobCtx.clienteId, esc);
-  cobCtx.pix = r.pix;
-  enviarWhatsOuCopiar(c, r.msg);
-  registrarCobranca(cobCtx.clienteId); // guarda a data da última cobrança
-  if(r.pix){
-    document.getElementById('cob-passo1').style.display = 'none';
-    document.getElementById('cob-passo2').style.display = '';
-    if(window.lucide && lucide.createIcons) lucide.createIcons();
-  } else closeModal('modal-cobranca');
+  const clienteId = cobCtx.clienteId;
+  const r = cobMontar(clienteId, esc);
+  const lembrar = !!(document.getElementById('cob-lembrar') && document.getElementById('cob-lembrar').checked);
+  closeModal('modal-cobranca');
+  await envioDocEnviar({titulo:'Cobrança', clienteId, texto:r.msg, doc:()=>r.doc, pix:r.pix, nomeArq:'cobranca',
+    aoEnviar:()=>{ registrarCobranca(clienteId); if(lembrar) cobAgendarLembrete(clienteId); }}, modo || 'texto');
 }
-function cobEnviarPix(){ if(cobCtx&&cobCtx.pix){ enviarWhatsOuCopiar(getCliente(cobCtx.clienteId), cobCtx.pix); } }
-function cobCopiarPix(){ if(cobCtx&&cobCtx.pix) copiarTexto(cobCtx.pix, 'Pix copia e cola copiado!'); }
+// "Cobrar de novo em 3 dias": cria o agendamento de cobrança no calendário
+function cobAgendarLembrete(clienteId){
+  const data = calAddDias(today(), 3);
+  if(!calAg().some(a=>a.clienteId==clienteId && a.data===data && a.tipo==='cobranca' && a.status!=='faltou')){
+    calAg().push({id:calNovoId(), clienteId:Number(clienteId), data, tipo:'cobranca', status:'agendado', obs:'Cobrar de novo', criadoEm:today()});
+    marcarAlterado();
+    if(typeof calRenderTudo==='function') calRenderTudo(true);
+  }
+  showToast('Cobrança agendada para '+fmtDate(data),'green');
+}
 
 // ───────── Desconto ao receber (modal Registrar Pagamento) ─────────
 function pagDescontoMontar(clienteId){

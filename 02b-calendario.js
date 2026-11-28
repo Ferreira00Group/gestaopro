@@ -317,7 +317,8 @@ function calRenderAgendados(A){
   el.innerHTML =
     '<div class="cal-agend-h"><div><div class="cal-agend-t"><i data-lucide="calendar-check" class="ic"></i>Agendados · '+calCurto(d)+'</div>'
     +'<div class="cal-agend-s">'+resumo+'</div></div>'
-    +'<button type="button" class="btn btn-primary btn-sm" onclick="calAbrirModal()"><i data-lucide="plus" class="ic"></i>Agendar</button></div>'
+    +'<div class="cal-agend-btns">'+(futuro?'':'<button type="button" class="btn btn-outline btn-sm" onclick="fechamentoDiaAbrir()" title="Fechamento do dia"><i data-lucide="clipboard-check" class="ic"></i>Fechar o dia</button>')
+    +'<button type="button" class="btn btn-primary btn-sm" onclick="calAbrirModal()"><i data-lucide="plus" class="ic"></i>Agendar</button></div></div>'
     +linhaCobr+lista+sug;
 }
 

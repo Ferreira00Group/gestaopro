@@ -817,10 +817,6 @@ function gerarTextoExtrato(clienteId){
   const pixTxt=ex.saldoFinal>0.009&&pixDisponivel()?'\n\n'+pixBloco(pixValorCobranca(clienteId)):'';
   return `📄 *Extrato — ${c.nome}*\nEmitido em ${fmtDate(today())}\n\n${saldoAnt!=null?`Saldo anterior: ${fmt(saldoAnt)}\n(últimas ${MAX} movimentações)\n\n`:''}${linhas||'Sem movimentações.'}\n\n*Saldo final: ${fmt(ex.saldoFinal)}*${encTxt}${pixTxt}\n\nQualquer dúvida estou à disposição! 😊`;
 }
-function enviarExtratoWhatsapp(){
-  if(extratoClienteIdAtual==null) return;
-  enviarWhatsOuCopiar(getCliente(extratoClienteIdAtual),gerarTextoExtrato(extratoClienteIdAtual));
-}
 function copiarPixExtrato(){ if(extratoClienteIdAtual!=null) copiarPixCliente(extratoClienteIdAtual); }
 
 // ───────── Pix no recibo (só venda fiado ainda em aberto) ─────────
@@ -844,11 +840,6 @@ function gerarTextoComprovante(i){
   const totalRecebido=round2(i.valor+(i.encargo||0));
   return `🧾 *Comprovante de pagamento — GestãoPRO*\n\nCliente: ${c.nome}\nData: ${fmtDate(i.data)}\nForma: ${i.forma}\nValor pago: ${fmt(i.valor)}${i.desconto>0?`\nDesconto concedido: ${fmt(i.desconto)}`:''}${i.encargo>0?`\nJuros/multa: ${fmt(i.encargo)}\n*Total recebido: ${fmt(totalRecebido)}*`:''}\n\n${i.saldoRestante>0.009?`*Saldo restante: ${fmt(i.saldoRestante)}*`:'✅ *Saldo quitado!*'}\n\nObrigado! 😊`;
 }
-function perguntarComprovante(i){
-  confirmarAcao(`Pagamento registrado. Enviar o comprovante de ${fmt(i.valor)} para ${getCliente(i.clienteId).nome} por WhatsApp?`,
-    ()=>enviarWhatsOuCopiar(getCliente(i.clienteId),gerarTextoComprovante(i)));
-}
-
 // ───────── Cobrança do dia (v5.38) ─────────
 // Vencidos + vencendo hoje, um cliente por linha. A data da última cobrança fica em
 // cliente.ultimaCobranca (campo opcional, sem migração) e é gravada ao tocar no WhatsApp.

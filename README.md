@@ -1,4 +1,13 @@
-# GestãoPRO v5.100.1
+# GestãoPRO v5.100.2
+
+## Versão 5.100.2 — Envio padronizado (texto ou print), Atendimento e agenda
+- **Envio padronizado:** novo módulo `04d-enviar-doc.js`. Toda mensagem ao cliente abre a folha "Enviar como: Texto ou Print": Cobrança (botões Texto/Print direto na folha de valor), Comprovante de pagamento, Recibo da venda, Orçamento, Extrato e Comprovante do Atendimento. O print usa um desenho único (cartão escuro com dourado) montado a partir dos dados de cada documento. O texto de cada área continua o mesmo.
+- **Pix separado:** depois de enviar, a folha oferece "Enviar código Pix" ou "Só copiar o código". Na cobrança isso vale para texto e print; nas demais áreas, o texto já leva o Pix dentro e o código separado só aparece depois do print.
+- **Fechamento do dia:** botão "Fechar o dia" no card Agendados (dias de hoje e passados), em texto ou print: vendas, recebido, gastos, saldo, visitas e cobranças feitas, faltas e pendentes, e vencimentos.
+- **Atendimento:** o passo de recebimento ganhou "Desconto concedido" e atalhos "Quitar tudo" e "Antecipar parcela" (mesma regra e mesmo registro do botão Receber). O comprovante mostra o desconto e ganhou o botão "Agendar próxima visita" (data do vencimento programado, no calendário).
+- **Cobrar de novo:** a folha de cobrança tem a opção "Lembrar de cobrar de novo em 3 dias", que cria o agendamento de cobrança no calendário.
+- **Correções:** a tela do Pix do botão "Mostrar no Celular" abria atrás do modal do Atendimento; a Nova Venda agora abre sempre com o status "Pedido Entregue".
+- **Arquivos:** o desenho do print saiu do `04-vendas.js` e foi para o `04d-enviar-doc.js`; `perguntarComprovante` e `enviarExtratoWhatsapp` saíram do `04b-pix-extrato.js`.
 
 ## Versão 5.100.1 — Cobrança com escolha de valor, mensagem nova e descontos
 - **Escolha do valor antes de enviar:** o botão de WhatsApp da cobrança abre uma folha com as opções: Pagar o que venceu, Próxima parcela (quando nada está vencido), Total em aberto, Quitar tudo com desconto, Antecipar parcela com desconto e Outro valor. A escolha vale só para aquele envio e não altera a dívida. O valor escolhido também é o do Pix.
