@@ -337,13 +337,15 @@ function openModalCondicoesPagamento(){
   const c=state.condicoesPagamento||{avista:20,fiado:0};
   document.getElementById('cond-pag-avista').value=Number(c.avista??20);
   document.getElementById('cond-pag-fiado').value=Number(c.fiado??0);
+  document.getElementById('cond-pag-avista-ate').value=c.avistaAte||'';
   document.getElementById('modal-condicoes-pagamento').classList.add('open');
 }
 function salvarCondicoesPagamento(){
   const avista=Number(String(document.getElementById('cond-pag-avista').value).replace(',','.'));
   const fiado=Number(String(document.getElementById('cond-pag-fiado').value).replace(',','.'));
   if(!Number.isFinite(avista)||!Number.isFinite(fiado)||avista<0||avista>100||fiado<0||fiado>100){showToast('Informe percentuais entre 0 e 100','red');return;}
-  state.condicoesPagamento={avista,fiado};
+  const avistaAte=document.getElementById('cond-pag-avista-ate').value||'';
+  state.condicoesPagamento={avista,fiado,...(avistaAte?{avistaAte}:{})};
   marcarAlterado();
   closeModal('modal-condicoes-pagamento');
   renderPrecVisaoGeral();
@@ -433,6 +435,7 @@ function populaSelectFornecedores(){
 function openModalDescontosQuantidade(){
   const d=state.descontosQuantidade||{individualAtivo:true,individualQtd:5,individualPct:10,geralAtivo:true,geralQtd:15,geralPct:10};
   ['individualAtivo','individualQtd','individualPct','geralAtivo','geralQtd','geralPct','brindeAtivo','brindeValor','brindeQtd'].forEach(k=>{const el=document.getElementById('dq-'+k);if(!el)return;if(el.type==='checkbox')el.checked=d[k]!==false;else el.value=d[k]??(k==='brindeValor'?50:k==='brindeQtd'?1:0);});
+  const eAte=document.getElementById('dq-ate'); if(eAte) eAte.value=d.ate||'';
   document.getElementById('modal-descontos-quantidade').classList.add('open');
 }
 function salvarDescontosQuantidade(){
@@ -440,6 +443,7 @@ function salvarDescontosQuantidade(){
   const d={individualAtivo:document.getElementById('dq-individualAtivo').checked,individualQtd:num('individualQtd'),individualPct:num('individualPct'),geralAtivo:document.getElementById('dq-geralAtivo').checked,geralQtd:num('geralQtd'),geralPct:num('geralPct'),brindeAtivo:document.getElementById('dq-brindeAtivo').checked,brindeValor:num('brindeValor'),brindeQtd:Math.floor(num('brindeQtd'))};
   if(![d.individualQtd,d.geralQtd].every(v=>Number.isFinite(v)&&v>0)||![d.individualPct,d.geralPct].every(v=>Number.isFinite(v)&&v>=0&&v<=100)){showToast('Confira as quantidades e percentuais (0 a 100%)','red');return;}
   if(!(d.brindeValor>0)||!(d.brindeQtd>=1)){showToast('Brinde: informe o valor (maior que zero) e a quantidade (1 ou mais)','red');return;}
+  const ate=document.getElementById('dq-ate')?.value||''; if(ate) d.ate=ate;
   state.descontosQuantidade=d;marcarAlterado();closeModal('modal-descontos-quantidade');renderPrecVisaoGeral();
   if(document.getElementById('modal-venda')?.classList.contains('open')){recalcularPrecosPromocionaisVenda();renderVendaItensLista();}
   showToast('Promoções por quantidade salvas','green');

@@ -1,4 +1,50 @@
-# GestãoPRO v5.100.2
+# GestãoPRO v5.100.9
+
+## Versão 5.100.9 — Previsão dos próximos 7 dias no Dashboard
+
+- Novo card "Previsão dos próximos 7 dias": por dia, o que **vence a receber** (fiado/parcelas) e o que **vence a pagar** (fornecedores e despesas futuras), com totais e saldo da semana.
+- Valores **atrasados** aparecem à parte (não têm dia certo). Só mostra o que tem vencimento marcado — não estima pagamentos.
+- Botão "Ver Fluxo de Caixa" abre o relatório completo.
+
+## Versão 5.100.8 — Validade dos descontos
+
+- **Desconto à vista com prazo:** em Condições de Pagamento, campo opcional "vale até". Depois da data, vendas novas não recebem o desconto à vista (botão mostra "desconto encerrado").
+- **Descontos por quantidade com prazo:** campo opcional "valem até" (por produto e geral). O brinde por valor não é afetado.
+- A vigência usa a **data da venda** (editar venda antiga mantém o desconto da época). Em branco = sem prazo.
+- **Aviso no Dashboard** quando faltam 7 dias ou menos (ou encerrou nos últimos 7 dias).
+- Desconto extra manual continua livre, para liberar na mão quando o cliente pedir.
+
+## Versão 5.100.7 — Descontos, histórico de contatos, lista de carga e roteiro do dia
+- **Relatório de descontos:** nova aba "Descontos" em Relatórios. Mês a mês (últimos 12) e por cliente no mês escolhido, separando: ao receber (quitação/antecipação), condição de pagamento (à vista/Pix na venda) e desconto extra digitado na venda, com o % sobre o faturamento do mês. Só lê dados.
+- **Histórico de contatos:** todo documento enviado pela folha "Enviar como" (cobrança, lembrete, recibo, comprovante, orçamento, extrato) fica registrado no cliente (data, hora, tipo, texto ou print e valor; guarda os últimos 60). Aparece no Cliente 360 em "Contatos enviados", com "Último contato: há N dias". Envios que não passam por essa folha (ex.: mensagens soltas do CRM) não entram.
+- **Lista de carga do dia:** no card Agendados ("Preparar o dia" → Lista de carga). Soma os produtos da ÚLTIMA compra de cada cliente com VISITA agendada no dia (brindes ficam fora), mostra quantos clientes levam cada um e quem não tem compra anterior; detalhe por cliente e botão Copiar lista.
+- **Roteiro do dia:** no mesmo lugar. Agrupa os clientes agendados (visita e cobrança) por rota; dentro da rota, respeita a "ordem de visita" e organiza o resto pelo mais próximo, partindo da casa/empresa ou do GPS. Mostra a distância em linha reta e abre o trajeto no Google Maps (em trechos de até 10 paradas). Clientes sem localização ficam no fim e fora do mapa, com aviso.
+- Arquivos alterados: `02b-calendario.js`, `09-financeiro-relatorios.js`, `04d-enviar-doc.js`, `04c-cobranca-valor.js`, `04b-pix-extrato.js`, `15-cliente360.js`, `index.html`, `sw.js`, `00a-config.js`, `package.json`, `README.md`.
+
+## Versão 5.100.6 — Sem internet, score com adiantados, "Não fui" e visita mensal
+- **Indicador "Sem internet":** selo vermelho na barra superior enquanto o aparelho está offline (e aviso ao cair e ao voltar). O app continua funcionando.
+- **Score — pagamento adiantado:** parcela quitada ANTES do vencimento nos últimos 90 dias soma +3 pontos cada (máx. +6), só sem atraso hoje; o total continua limitado a 100. Entrada de venda e desconto não contam; cliente com renegociação não ganha esse bônus.
+- **"Cliente faltou" × "Não fui":** ao marcar "Faltou" numa cobrança, o app pergunta quem faltou. Só a falta do cliente entra no score (−8 por falta, máx. −24, últimos 90 dias); "Não fui" não conta e aparece como "Não fui" no card. Faltas antigas, sem essa informação, contam como falta do cliente. Visita marcada como "Faltou" não pergunta e nunca entra no score. Desfazer limpa a escolha.
+- **Visita mensal automática:** nova opção no cadastro do cliente. Ligada, o app agenda sozinho a visita do mês seguinte, no mesmo dia da última compra (se esse dia já passou, no próximo mês em que ele cair a partir de hoje). Só cria se o cliente não tiver outra visita marcada daqui para frente. Se você apagar ou mudar a visita criada, ela não volta sozinha (guarda `visitaMensalUltima`).
+- Arquivos alterados: `01-ui-nav.js`, `02-dashboard.js`, `02b-calendario.js`, `03-clientes.js`, `18-credito.js`, `index.html`, `styles.css`, `sw.js`, `00a-config.js`, `package.json`, `README.md`.
+
+## Versão 5.100.5 — Fila de cobrança priorizada e lembrete na véspera
+- **Fila de cobrança (tela Cobrança do dia):** nova ordem — promessa quebrada primeiro, depois a dívida vencida mais antiga, depois o maior valor; empate: menor score primeiro. Antes ordenava pelo vencimento mais recente.
+- **Cobrar próximo:** botão no topo da tela abre a cobrança do próximo cliente da fila (quem ainda não foi cobrado hoje e tem telefone). Depois de enviar uma cobrança, o botão já aponta para o seguinte.
+- **Vencem amanhã:** seção nova na mesma tela, com as parcelas que vencem no dia seguinte, valor e botão de WhatsApp com a mensagem de lembrete pronta (e código Pix depois do envio). Quem tem promessa ativa não aparece. Após enviar, o cliente fica com o selo "Lembrado hoje" (campo `ultimoLembrete`).
+- Arquivos alterados: `04b-pix-extrato.js`, `index.html`, `sw.js`, `00a-config.js`, `package.json`, `README.md`.
+
+## Versão 5.100.4 — Desfazer "Faltou", filtro por dia, data passada e score
+- **Desfazer "Faltou":** item da agenda marcado como "Faltou" ganha o botão de desfazer (seta). Volta para "Agendado" (ou "Não feito" se a data já passou).
+- **Filtro pelo dia escolhido:** no card Agendados, a linha "Ver este dia em: Rotas · Clientes · Caixa". Rotas (Meu dia) e Clientes mostram só quem está agendado (ou com promessa) naquele dia; Caixa mostra a movimentação do dia. Cada tela mostra o selo do filtro com ✕ para limpar; entrar pelo menu abre sem filtro.
+- **Venda em data passada:** ao salvar uma venda com data diferente de hoje (nova, ou com a data alterada), o app pede confirmação mostrando a data.
+- **Score de pontualidade:** cada "Faltou" em cobrança agendada nos últimos 90 dias tira 8 pontos dos 40 de pontualidade (máximo 24). É calculado na hora a partir da agenda — ao desfazer o "Faltou", o score volta sozinho. Falta de visita não conta.
+- Arquivos alterados: `02b-calendario.js`, `11b-meu-dia.js`, `03-clientes.js`, `09-financeiro-relatorios.js`, `01-ui-nav.js`, `04-vendas.js`, `18-credito.js`, `index.html`, `styles.css`, `sw.js`, `00a-config.js`, `package.json`, `README.md`.
+
+## Versão 5.100.3 — WhatsApp sem internet e Início mais limpo
+- **WhatsApp sem internet:** todos os envios usavam o link `wa.me`, que é uma página da web: sem internet ela não carregava e dava erro, mesmo com o WhatsApp abrindo. Agora existe uma função única, `abrirWhatsApp(tel, texto)` (em `04b-pix-extrato.js`), que no celular abre o aplicativo direto por `whatsapp://send`, sem página nenhuma. A conversa abre com a mensagem pronta e ela sai quando o sinal voltar. Se o aplicativo não abrir: com internet usa o `wa.me`; sem internet copia o texto. No computador continua usando o `wa.me`.
+- **Usada em:** cobrança, recibo, orçamento, extrato, comprovantes, Pix pelo WhatsApp, fechamento do dia, CRM e o botão WhatsApp do relatório.
+- **Início:** removida a faixa "N alerta(s) pendente(s) da análise", porque a contagem já aparece no selo do botão flutuante do Copiloto IA.
 
 ## Versão 5.100.2 — Envio padronizado (texto ou print), Atendimento e agenda
 - **Envio padronizado:** novo módulo `04d-enviar-doc.js`. Toda mensagem ao cliente abre a folha "Enviar como: Texto ou Print": Cobrança (botões Texto/Print direto na folha de valor), Comprovante de pagamento, Recibo da venda, Orçamento, Extrato e Comprovante do Atendimento. O print usa um desenho único (cartão escuro com dourado) montado a partir dos dados de cada documento. O texto de cada área continua o mesmo.

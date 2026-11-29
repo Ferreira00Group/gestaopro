@@ -2330,3 +2330,13 @@ body:has(#qa-sheet.open) #btn-flutuante-ia{display:none!important}
 .cob-lembrar{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:12.5px;color:var(--muted);cursor:pointer}
 .cob-lembrar input{width:16px;height:16px;accent-color:var(--gold)}
 .cal-agend-btns{display:flex;gap:6px;flex:none}
+
+/* v5.100.4 — atalhos do dia (Rotas/Clientes/Caixa) e botão Desfazer no card Agendados */
+.cal-atalhos{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 4px;font-size:12px;color:var(--muted)}
+.cal-atalhos button{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--border);background:var(--card-2);color:var(--text);font-size:12px;cursor:pointer}
+.cal-atalhos .ic{width:13px;height:13px}
+.cal-acts .cal-undo{color:var(--gold)}
+
+/* v5.100.6 — indicador "sem internet" na barra superior */
+.offline-pill{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:999px;background:rgba(229,96,79,.18);border:1px solid rgba(229,96,79,.5);color:#ff9b8c;font-size:11.5px;font-weight:600;white-space:nowrap}
+.offline-pill .ic{width:13px;height:13px}

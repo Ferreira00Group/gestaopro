@@ -164,9 +164,31 @@ function copiarPixCliente(clienteId){
   if(getSaldoCliente(clienteId)<=0.009){showToast('Cliente sem saldo devedor','red');return;}
   copiarPixValor(pixValorCobranca(clienteId));
 }
+// v5.100.3 — abre o WhatsApp direto pelo aplicativo (whatsapp://), que NÃO precisa de internet para abrir a conversa;
+// a mensagem fica pronta e sai quando o sinal voltar. O link wa.me é página da web: sem internet dava erro.
+// tel: só números (com ou sem 55; vazio = o usuário escolhe o contato). No computador usa o wa.me normalmente.
+function abrirWhatsApp(tel,texto){
+  let d=String(tel||'').replace(/\D/g,'');
+  if(d && d.length<=11) d='55'+d;
+  const txt=texto?encodeURIComponent(texto):'';
+  const web=`https://wa.me/${d}${txt?'?text='+txt:''}`;
+  const celular=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'');
+  if(!celular){ window.open(web,'_blank'); return; }
+  let saiu=false;
+  const aoSair=()=>{ if(document.hidden) saiu=true; };
+  document.addEventListener('visibilitychange',aoSair);
+  window.addEventListener('pagehide',()=>{ saiu=true; },{once:true});
+  window.location.href=`whatsapp://send?${d?'phone='+d+'&':''}text=${txt}`;
+  setTimeout(()=>{
+    document.removeEventListener('visibilitychange',aoSair);
+    if(saiu) return; // o aplicativo assumiu
+    if(navigator.onLine===false){ if(texto) copiarTexto(texto,'Não consegui abrir o WhatsApp — texto copiado'); }
+    else window.open(web,'_blank'); // aplicativo não encontrado: usa a web
+  },1600);
+}
 function enviarWhatsOuCopiar(c,msg){
   const tel=(c.tel||'').replace(/\D/g,'');
-  if(tel) window.open(`https://wa.me/55${tel}?text=${encodeURIComponent(msg)}`,'_blank');
+  if(tel) abrirWhatsApp(tel,msg);
   else{copiarTexto(msg,'Cliente sem telefone — texto copiado');}
 }
 
@@ -235,9 +257,9 @@ function pixCompartilharWhatsapp(valor, clienteOuTel, customCfg){
   }
 
   if(tel){
-    window.open(`https://wa.me/55${tel}?text=${encodeURIComponent(msg)}`, '_blank');
+    abrirWhatsApp(tel, msg);
   } else {
-    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank');
+    abrirWhatsApp('', msg);
   }
   showToast('WhatsApp aberto com os dados do Pix!', 'green');
 }
@@ -844,6 +866,51 @@ function gerarTextoComprovante(i){
 // Vencidos + vencendo hoje, um cliente por linha. A data da última cobrança fica em
 // cliente.ultimaCobranca (campo opcional, sem migração) e é gravada ao tocar no WhatsApp.
 let cobrancaOcultarHoje=false;
+let _cobFila=[]; // v5.100.5: ids na ordem da fila de cobrança (quem ainda não foi cobrado hoje e tem telefone)
+function cobrancaProximo(){
+  if(!_cobFila.length){ showToast('Ninguém mais na fila de hoje','green'); return; }
+  cobrarWhatsapp(_cobFila[0]);
+}
+// ───────── Lembrete na véspera (v5.100.5) ─────────
+// Parcelas que vencem AMANHÃ, um cliente por linha, com a mensagem de lembrete pronta (um toque).
+// Quem tem promessa ativa fica de fora. O envio grava cliente.ultimoLembrete (campo opcional) para não repetir no dia.
+function lembreteVesperaLista(){
+  const hoje=today(), amanha=calAddDias(hoje,1);
+  const por={};
+  getUnidadesFiadoFlat().filter(u=>u.status!=='pago'&&u.vencimento===amanha).forEach(u=>{
+    const o=por[u.clienteId]||(por[u.clienteId]={us:[],valor:0});
+    o.us.push(u); o.valor+=u.valorRestante||0;
+  });
+  return Object.keys(por).map(k=>{
+    const id=parseInt(k), c=getCliente(id), o=por[k];
+    const prom=(typeof promessaEstado==='function')?promessaEstado(id,hoje,o.us):null;
+    return {id,c,us:o.us,valor:round2(o.valor),prom,feito:c.ultimoLembrete===hoje};
+  }).filter(l=>l.c&&estaAtivo(l.c)&&l.valor>0.009&&!(l.prom&&l.prom.estado==='ativa'))
+    .sort((a,b)=>b.valor-a.valor);
+}
+function lembreteVesperaMsg(l){
+  const amanha=calAddDias(today(),1);
+  const primeiro=String(l.c.nome||'').trim().split(' ')[0];
+  const qual=l.us.length===1?(l.us[0].parcelaNum?'a '+cobParcelaTxt(l.us[0]).toLowerCase():'o valor da sua compra'):'as '+l.us.length+' parcelas';
+  return `Olá, ${primeiro}, tudo bem? Passando só para lembrar que amanhã (${fmtDate(amanha).slice(0,5)}) vence ${qual}: ${fmt(l.valor)}. Se já pagou, desconsidere. Qualquer dúvida, me chame.`;
+}
+function lembreteVesperaEnviar(clienteId){
+  const l=lembreteVesperaLista().find(x=>x.id==clienteId); if(!l) return;
+  const pix=(typeof pixDisponivel==='function'&&pixDisponivel())?pixPayload(l.valor):'';
+  envioDocEnviar({titulo:'Lembrete', clienteId:l.id, valor:l.valor, texto:lembreteVesperaMsg(l), pix, nomeArq:'lembrete',
+    aoEnviar:()=>{ l.c.ultimoLembrete=today(); marcarAlterado(); renderCobrancaDia(); }}, 'texto');
+}
+function lembreteVesperaHtml(){
+  const lista=lembreteVesperaLista();
+  if(!lista.length) return '';
+  const total=round2(lista.reduce((s,l)=>s+l.valor,0));
+  return `<div class="table-card" style="margin-top:18px"><div style="padding:12px 14px;font-size:13px"><strong>Vencem amanhã</strong> · ${lista.length} cliente(s) · <strong>${fmt(total)}</strong> <span style="color:var(--muted)">— lembrete antes do vencimento reduz atraso</span></div>`
+    +lista.map(l=>`<div style="display:flex;align-items:center;gap:8px;padding:8px 14px;border-top:1px solid var(--border);${l.feito?'opacity:.6':''}">
+      <div style="flex:1;min-width:0"><strong class="nome-cartao-link" onclick="abrirCartaoCliente(${l.id})">${escapeHtml(l.c.nome)}</strong>${l.feito?' <span class="badge badge-green">Lembrado hoje</span>':''}<div style="font-size:11px;color:var(--muted)">${l.us.length===1?escapeHtml(cobParcelaTxt(l.us[0])):l.us.length+' parcelas'}</div></div>
+      <div class="debt-amount">${fmt(l.valor)}</div>
+      ${l.c.tel?`<button class="btn btn-whatsapp btn-sm" onclick="lembreteVesperaEnviar(${l.id})" title="Enviar lembrete por WhatsApp"><i data-lucide="message-circle" class="ic"></i></button>`:'<span style="font-size:11px;color:var(--muted)">sem telefone</span>'}
+    </div>`).join('')+'</div>';
+}
 function registrarCobranca(clienteId){
   const c=state.clientes.find(x=>x.id==clienteId);
   if(!c) return;
@@ -867,13 +934,14 @@ function renderCobrancaDia(){
   getUnidadesFiadoFlat().filter(u=>u.status!=='pago'&&u.vencimento).forEach(u=>{
     const o=porCliente[u.clienteId]||(porCliente[u.clienteId]={vencimento:u.vencimento,vencido:0,us:[]});
     if(u.vencimento>o.vencimento) o.vencimento=u.vencimento;
+    if(u.vencimento<=hoje&&(!o.maisAntigo||u.vencimento<o.maisAntigo)) o.maisAntigo=u.vencimento; // v5.100.5
     o.vencido+=u.valorRestante;
     o.us.push(u);
   });
   const todos=Object.keys(porCliente).map(k=>{
     const id=parseInt(k),c=getCliente(id),o=porCliente[k];
     const prom=(typeof promessaEstado==='function')?promessaEstado(id,hoje,o.us):null;
-    return {id,c,vencimento:o.vencimento,vencido:round2(o.vencido),dias:diasEntre(o.vencimento,hoje),enc:calcEncargosCliente(id,hoje).total,uc:textoUltimaCobranca(c,hoje),prom};
+    return {id,c,ord:diasEntre(o.maisAntigo||o.vencimento,hoje),vencimento:o.vencimento,vencido:round2(o.vencido),dias:diasEntre(o.vencimento,hoje),enc:calcEncargosCliente(id,hoje).total,uc:textoUltimaCobranca(c,hoje),prom};
   });
   // promessa ativa cobrindo todo o saldo: sai da lista até a data (v5.42)
   const prometidos=todos.filter(l=>l.prom&&l.prom.estado==='ativa'&&l.prom.cobreTudo).sort((a,b)=>a.prom.data.localeCompare(b.prom.data));
@@ -881,7 +949,11 @@ function renderCobrancaDia(){
   const jaHoje=lista.filter(l=>l.uc.hoje).length;
   const totalVencido=round2(lista.reduce((s,l)=>s+l.vencido,0));
   const quebrada=(l)=>(l.prom&&l.prom.estado==='quebrada')?1:0;
-  const vis=(cobrancaOcultarHoje?lista.filter(l=>!l.uc.hoje):lista).sort((a,b)=>String(b.vencimento||'').localeCompare(String(a.vencimento||''))||quebrada(b)-quebrada(a)||b.vencido-a.vencido);
+  // v5.100.5 — fila priorizada: promessa quebrada, depois dívida vencida mais antiga, depois maior valor; empate: menor score primeiro
+  const scoreDe=(l)=>{ try{ return calcularScoreCliente(l.c).score; }catch(e){ return 50; } };
+  const vis=(cobrancaOcultarHoje?lista.filter(l=>!l.uc.hoje):lista).sort((a,b)=>quebrada(b)-quebrada(a)||b.ord-a.ord||b.vencido-a.vencido||scoreDe(a)-scoreDe(b));
+  _cobFila=vis.filter(l=>!l.uc.hoje&&l.c.tel&&l.vencido>0.009&&l.ord>=0).map(l=>l.id);
+  const proxC=_cobFila.length?getCliente(_cobFila[0]):null;
   if(todos.length===0){
     el.innerHTML='<div style="text-align:center;padding:60px 20px"><h3 style="color:var(--green)">Nada para cobrar hoje</h3><p style="color:var(--muted);margin-top:8px">Nenhum fiado vencido ou vencendo hoje.</p></div>';
     return;
@@ -889,6 +961,7 @@ function renderCobrancaDia(){
   el.innerHTML=`
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;font-size:13px">
       <span><strong>${lista.length}</strong> cliente(s) · em aberto <strong style="color:var(--red)">${fmt(totalVencido)}</strong> · <strong>${jaHoje}</strong> já cobrado(s) hoje${prometidos.length?' · <strong>'+prometidos.length+'</strong> com promessa':''}</span>
+      ${proxC?`<button class="btn btn-whatsapp btn-sm" onclick="cobrancaProximo()" title="Abre a cobrança do próximo cliente da fila"><i data-lucide="skip-forward" class="ic"></i>Cobrar próximo: ${escapeHtml(String(proxC.nome).split(' ')[0])}</button>`:''}
       <label style="display:flex;align-items:center;gap:6px;color:var(--muted);cursor:pointer"><input type="checkbox" style="width:auto;margin:0" ${cobrancaOcultarHoje?'checked':''} onchange="toggleCobrancaOcultarHoje(this.checked)"> Ocultar já cobrados hoje</label>
     </div>
     <div class="table-card table-cards"><div class="table-scroll"><table>
@@ -903,6 +976,6 @@ function renderCobrancaDia(){
           <td data-label="Última cobrança" style="font-size:12px">${l.uc.txt}</td>
           <td><div class="actions-cell"><button class="btn btn-green btn-sm" onclick="abrirPagamento(${l.id})" title="Receber"><i data-lucide="banknote" class="ic"></i></button><button class="btn btn-outline btn-sm" onclick="abrirPromessa(${l.id})" title="Promessa de pagamento"><i data-lucide="handshake" class="ic"></i></button><button class="btn btn-outline btn-sm" onclick="abrirRenegociar(${l.id})" title="Renegociar dívida"><i data-lucide="refresh-cw" class="ic"></i></button>${l.c.tel?`<button class="btn btn-whatsapp btn-sm" onclick="cobrarWhatsapp(${l.id})" title="Cobrar por WhatsApp"><i data-lucide="message-circle" class="ic"></i></button>`:''}</div></td>
         </tr>`;}).join('')}</tbody>
-    </table></div></div>`+cobrancaPrometidosHtml(prometidos);
+    </table></div></div>`+cobrancaPrometidosHtml(prometidos)+lembreteVesperaHtml();
   if(typeof lucide!=='undefined') lucide.createIcons();
 }

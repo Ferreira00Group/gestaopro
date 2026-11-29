@@ -372,8 +372,18 @@ function vcItemPorChave(key){
   return vcItemCatalogo(parseInt(a),b?parseInt(b):null);
 }
 let vendaCondicaoPagamento='fiado';
+// v5.100.8 — validade dos descontos: 'ate' vazio = sem prazo; a vigência usa a DATA DA VENDA (editar venda antiga mantém o desconto da época)
+function descontoVigente(ate,data){ if(!ate) return true; return (data||today())<=ate; }
+function vcDataVenda(){ return document.getElementById('venda-data')?.value||today(); }
+function vcFmtAte(ate){ return ate?fmtDate(ate).slice(0,5):''; }
+function vendaDataAlterada(){
+  if(typeof atualizarPainelCredito==='function') atualizarPainelCredito();
+  if(!document.getElementById('modal-venda')?.classList.contains('open')) return;
+  recalcularPrecosPromocionaisVenda(); renderVendaItensLista(); renderCondicaoPagamentoVenda();
+}
 function vcPercentualCondicao(){
   const cfg=state.condicoesPagamento||{avista:20,fiado:0};
+  if(vendaCondicaoPagamento==='avista'&&!descontoVigente(cfg.avistaAte,vcDataVenda())) return 0;
   return Math.max(0,Math.min(100,Number(cfg[vendaCondicaoPagamento]??(vendaCondicaoPagamento==='avista'?20:0))||0));
 }
 function vcAplicarDescontoCondicao(precoBase){
@@ -386,6 +396,7 @@ function vcCalcularPrecoComPromocoes(it,totalQtd){
   if(vendaCondicaoPagamento!=='fiado')return Math.max(0,Number(preco.toFixed(2)));
   const cfg=state.descontosQuantidade||{individualAtivo:true,individualQtd:5,individualPct:10,geralAtivo:true,geralQtd:15,geralPct:10};
   const qtdMesmoProduto=it.avulso?0:vendaItensTemp.filter(x=>!x.avulso&&!x.brinde&&x.produtoId==it.produtoId&&(x.varianteId||null)==(it.varianteId||null)).reduce((a,x)=>a+(Number(x.qtd)||0),0);
+  if(!descontoVigente(cfg.ate,vcDataVenda()))return Math.max(0,Number(preco.toFixed(2)));
   if(!it.avulso&&cfg.individualAtivo!==false&&qtdMesmoProduto>=Number(cfg.individualQtd||5))preco*=1-Math.max(0,Math.min(100,Number(cfg.individualPct)||0))/100;
   if(cfg.geralAtivo!==false&&totalQtd>=Number(cfg.geralQtd||15))preco*=1-Math.max(0,Math.min(100,Number(cfg.geralPct)||0))/100;
   return Math.max(0,Number(preco.toFixed(2)));
@@ -409,13 +420,14 @@ function vcPrecoCatalogo(produtoId){return vcAplicarDescontoCondicao(vcPrecoBase
 function renderCondicaoPagamentoVenda(){
   const wrap=document.getElementById('venda-condicao-pagamento'); if(!wrap)return;
   const cfgCond=state.condicoesPagamento||{avista:20,fiado:0};
-  const pctDe=t=>Math.max(0,Math.min(100,Number(cfgCond[t]??(t==='avista'?20:0))||0));
+  const avistaExp=!descontoVigente(cfgCond.avistaAte,vcDataVenda());
+  const pctDe=t=>(t==='avista'&&avistaExp)?0:Math.max(0,Math.min(100,Number(cfgCond[t]??(t==='avista'?20:0))||0));
   ['avista','fiado'].forEach(tipo=>{
     const b=document.getElementById('venda-condicao-'+tipo); if(!b)return;
     const ativo=vendaCondicaoPagamento===tipo;
     b.className='btn btn-sm '+(ativo?'btn-primary':'btn-outline');
     b.style.flex='1';b.style.borderColor=ativo?'var(--gold)':'var(--border)';
-    b.innerHTML=tipo==='avista'?`<i data-lucide="banknote" class="ic"></i> À vista <span style="font-size:11px;opacity:.85">${pctDe('avista')>0?'−'+pctDe('avista').toLocaleString('pt-BR')+'%':'sem desconto'}</span>`:`<i data-lucide="calendar-clock" class="ic"></i> Fiado <span style="font-size:11px;opacity:.85">${pctDe('fiado')>0?'−'+pctDe('fiado').toLocaleString('pt-BR')+'%':'sem desconto'}</span>`;
+    b.innerHTML=tipo==='avista'?`<i data-lucide="banknote" class="ic"></i> À vista <span style="font-size:11px;opacity:.85">${avistaExp?'desconto encerrado':pctDe('avista')>0?'−'+pctDe('avista').toLocaleString('pt-BR')+'%'+(cfgCond.avistaAte?' até '+vcFmtAte(cfgCond.avistaAte):''):'sem desconto'}</span>`:`<i data-lucide="calendar-clock" class="ic"></i> Fiado <span style="font-size:11px;opacity:.85">${pctDe('fiado')>0?'−'+pctDe('fiado').toLocaleString('pt-BR')+'%':'sem desconto'}</span>`;
   });
   if(window.lucide&&lucide.createIcons)lucide.createIcons();
 }
@@ -975,6 +987,7 @@ function duplicarVenda(id){
   showToast('Venda duplicada — confira o estoque e confirme','green');
 }
 function clearVendaForm(){
+  _vendaDataConfirmada='';
   document.getElementById('venda-edit-id').value='';
   document.getElementById('venda-parcelar-check').checked=false;
   document.getElementById('venda-parcelas-wrap').style.display='none';
@@ -1077,6 +1090,7 @@ function registrarEntradaVenda(vendaId,clienteId,valor,dataVenda){
   state.pagamentos.push({id:pagId,clienteId,valor,forma:entradaForma,obs:'Entrada na venda',data:dataVenda,entradaVendaId:vendaId});
   state.financeiro.push({id:nextId('financeiro'),tipo:'entrada',desc:`Entrada recebida — ${getCliente(clienteId).nome}`,valor,data:dataVenda,pagamentoId:pagId});
 }
+let _vendaDataConfirmada=''; // v5.100.4: data passada já confirmada nesta venda (zera ao abrir/limpar o formulário)
 function salvarVenda(){
   const creditoLiberado=_creditoLiberarProxima; _creditoLiberarProxima=false; // "Registrar mesmo assim" (18-credito.js)
   const eid=document.getElementById('venda-edit-id').value;
@@ -1113,6 +1127,16 @@ function salvarVenda(){
     return;
   }
 
+  // v5.100.4 — venda (nova, ou com data alterada) em data passada: pede confirmação com a data em destaque
+  const _vAnt=eid?state.vendas.find(v=>v.id==eid):null;
+  if(dataVenda<today()&&_vendaDataConfirmada!==dataVenda&&(!_vAnt||_vAnt.data!==dataVenda)){
+    confirmarAcao(`Esta venda será lançada em ${fmtDate(dataVenda)}, que não é hoje. Confirmar a data?`,()=>{
+      _vendaDataConfirmada=dataVenda;
+      _creditoLiberarProxima=creditoLiberado;
+      salvarVenda();
+    });
+    return;
+  }
   const pagMisto=document.getElementById('venda-pag-misto-check').checked;
   const statusPedido=document.getElementById('venda-status-pedido').value||'entregue';
 

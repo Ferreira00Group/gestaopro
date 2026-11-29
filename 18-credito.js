@@ -307,6 +307,8 @@ function creditoMarcarRevisado(){
 // 1) Pontualidade (40 pts)
 //    - Analisa se há parcelas/fiado vencidos em atraso hoje e histórico.
 //    - Parcela vencida em aberto hoje: 0 pts. Sem atraso: 40 pts.
+//    - v5.100.4: cada "Faltou" em cobrança agendada nos últimos 90 dias tira 8 pts (máx. 24).
+//    - v5.100.6: só conta falta "do cliente" (a marcada como "Não fui" não conta). Parcela paga ANTES do vencimento (90 dias): +3 pts cada, máx. +6.
 // 2) Saldo vs. Limite (25 pts)
 //    - Comprometimento = saldo / limite.
 //    - Comprometimento <= 30%: 25 pts. <= 60%: 20 pts. <= 85%: 15 pts. <= 100%: 10 pts. Estourado: 0 pts.
@@ -327,6 +329,30 @@ function creditoMarcarRevisado(){
 // - Amarelo: 40 a 69
 // - Vermelho: abaixo de 40
 // ═══════════════════════════════════════════════════════════════════════════════
+
+// v5.100.6 — parcelas que o cliente quitou ANTES do vencimento nos últimos N dias.
+// Reproduz a fila do motor de fiado (quita o que vence primeiro) olhando a data dos pagamentos.
+// Entrada de venda e desconto não contam (não são o cliente adiantando). Cliente com renegociação: não conta (0).
+function creditoPagamentosAdiantados(clienteId, dias){
+  try{
+    const lim = (typeof meuDiaDataLimite === 'function') ? meuDiaDataLimite(today(), dias || 90) : '';
+    const un = getUnidadesFiadoFlat().filter(u => u.clienteId == clienteId);
+    if(un.some(u => u._reneg || u.renegociacaoId)) return 0;
+    un.sort((a,b) => (a.vencimento||a.data||'').localeCompare(b.vencimento||b.data||'') || (a.data||'').localeCompare(b.data||'') || ((a.parcelaNum||0)-(b.parcelaNum||0)));
+    const pags = (state.pagamentos || []).filter(p => p.clienteId == clienteId)
+      .sort((a,b) => String(a.data||'').localeCompare(String(b.data||'')) || (Number(a.id)||0)-(Number(b.id)||0));
+    let req = 0, n = 0;
+    un.forEach(u => {
+      req += u.valor;
+      if(u.status !== 'pago' || !u.vencimento) return;
+      let acum = 0, quem = null;
+      for(const p of pags){ acum += p.valor; if(acum >= req - 0.009){ quem = p; break; } }
+      if(!quem || quem.entradaVendaId || quem.desconto) return;
+      if(String(quem.data||'') < u.vencimento && String(quem.data||'') >= lim) n++;
+    });
+    return n;
+  }catch(e){ return 0; }
+}
 
 function calcularScoreCliente(c, vendasCliente, saldo, limiteCredito, parcelasEmAberto){
   if(!c) return { score: 0, ehNovo: true, cor: 'gray', classe: 'novo', rotulo: 'Novo', detalhes: {} };
@@ -395,6 +421,14 @@ function calcularScoreCliente(c, vendasCliente, saldo, limiteCredito, parcelasEm
     } else {
       notaPont = 40;
     }
+    // v5.100.4 — "Faltou" em cobrança agendada (últimos 90 dias) tira 8 pts da pontualidade cada, até 24.
+    // Calculado na hora a partir da agenda (não é gravado): ao desfazer o "Faltou", o score volta sozinho.
+    let faltasCobranca = 0;
+    if(Array.isArray(state.agenda)){
+      const limFalta = (typeof meuDiaDataLimite === 'function') ? meuDiaDataLimite(today(), 90) : '';
+      faltasCobranca = state.agenda.filter(a => a.clienteId == c.id && a.tipo === 'cobranca' && a.status === 'faltou' && a.faltaPor !== 'eu' && (a.data || '') >= limFalta).length;
+    }
+    if(!temAtrasoHoje && faltasCobranca > 0) notaPont = Math.max(0, 40 - Math.min(24, faltasCobranca * 8));
 
     // Saldo vs. Limite (25 pts)
     let notaSaldoLim = 15; // Nota neutra se não tiver limite configurado
@@ -409,8 +443,11 @@ function calcularScoreCliente(c, vendasCliente, saldo, limiteCredito, parcelasEm
       else if(comp <= 1.0) notaSaldoLim = 10;
       else notaSaldoLim = 0;
     }
-    scoreFinal = notaPont + notaSaldoLim + notaFreq + notaRec;
-    detalhes = { tipo: 'credito', pont: notaPont, saldoLim: notaSaldoLim, freq: notaFreq, rec: notaRec, diasUltima, compras60d, limite: lim, saldo: saldoAtual };
+    // v5.100.6 — pagamento adiantado (últimos 90 dias): +3 pts cada, máx. +6; só vale sem atraso hoje (o total continua limitado a 100)
+    const adiantados = temAtrasoHoje ? 0 : creditoPagamentosAdiantados(c.id, 90);
+    const bonusAdiantado = Math.min(6, adiantados * 3);
+    scoreFinal = notaPont + notaSaldoLim + notaFreq + notaRec + bonusAdiantado;
+    detalhes = { tipo: 'credito', faltas: faltasCobranca, adiantados, bonusAdiantado, pont: notaPont, saldoLim: notaSaldoLim, freq: notaFreq, rec: notaRec, diasUltima, compras60d, limite: lim, saldo: saldoAtual };
   }
 
   scoreFinal = Math.max(0, Math.min(100, Math.round(scoreFinal)));

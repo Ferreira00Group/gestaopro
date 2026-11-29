@@ -34,6 +34,8 @@ function abrirCartaoCliente(id){
   }, 80);
 }
 function clienteFocoSair(){ _clienteFoco = null; renderClientes(); }
+let clienteDiaFiltro = ''; // v5.100.4: 'AAAA-MM-DD' = só quem está agendado nesse dia (vem do calendário do Início)
+function clienteDiaLimpar(){ clienteDiaFiltro = ''; renderClientes(); }
 function renderClientes(){
   if(typeof dashAtualizarContadorClientes==='function') dashAtualizarContadorClientes();
   let list = state.clientes;
@@ -58,6 +60,11 @@ function renderClientes(){
       .filter(u => u.status !== 'pago' && u.vencimento && (soHoje ? u.vencimento === hojeF : u.vencimento < hojeF))
       .map(u => String(u.clienteId)));
     list = list.filter(c => idsF.has(String(c.id)));
+  }
+  if(clienteDiaFiltro && typeof calClientesDoDia === 'function'){
+    const idsDia = calClientesDoDia(clienteDiaFiltro);
+    list = list.filter(c => idsDia.has(String(c.id)));
+    focoBarra = filtroAtivoHtml('Agendados em ' + fmtDate(clienteDiaFiltro), 'clienteDiaLimpar()');
   }
   if(state.cliente_rota_filter === 'none') list = list.filter(c => !c.rotaId);
   else if(state.cliente_rota_filter) list = list.filter(c => String(c.rotaId || '') === String(state.cliente_rota_filter));
@@ -210,7 +217,7 @@ function populateRotaFiltro(){
 function filterClienteArquivados(checked){state.cliente_mostrar_arquivados=checked;renderClientes();}
 // Ao abrir Clientes pelo menu, a lista começa completa (sem busca/filtro de uma visita anterior)
 function limparFiltrosClientes(){
-  _clienteFoco=null;
+  _clienteFoco=null; clienteDiaFiltro='';
   state.cliente_filter='';state.cliente_status_filter='';state.cliente_rota_filter='';
   ['cliente-busca-input','cliente-status-filter','clientes-rota-filter'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
 }
@@ -312,6 +319,7 @@ function clienteLocAbrir(){
 }
 function clearClienteForm(){
   ['cliente-edit-id','cliente-nome','cliente-tel','cliente-end','cliente-referencia','cliente-loc','cliente-rota-ordem'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('cliente-visita-mensal').checked=false;
   populateRotaSelect('');
   if(typeof creditoFormCliente==='function') creditoFormCliente(null);
   document.getElementById('modal-cliente-title').textContent='Novo Cliente';
@@ -329,12 +337,13 @@ function salvarCliente(){
   const rotaId=parseInt(document.getElementById('cliente-rota').value)||null;
   const ordemTxt=parseInt(document.getElementById('cliente-rota-ordem').value);
   const rotaOrdem=(rotaId&&ordemTxt>0)?ordemTxt:null;
+  const visitaMensal=document.getElementById('cliente-visita-mensal').checked;
   if(!nome){showToast('Informe o nome do cliente','red');return;}
   const cred=(typeof creditoLerFormCliente==='function')?creditoLerFormCliente():null;
   if(cred&&cred.erro){showToast(cred.erro,'red');return;}
   if(eid){
     const c=state.clientes.find(c=>c.id==eid);
-    c.nome=nome;c.tel=tel;c.end=end;c.referencia=referencia;c.rotaId=rotaId;c.rotaOrdem=rotaOrdem;c.lat=lat;c.lng=lng;c.locLink=locLink;
+    c.visitaMensal=visitaMensal;c.nome=nome;c.tel=tel;c.end=end;c.referencia=referencia;c.rotaId=rotaId;c.rotaOrdem=rotaOrdem;c.lat=lat;c.lng=lng;c.locLink=locLink;
     if(cred){c.nivelCredito=cred.nivel;c.limiteCredito=cred.limite;}
     showToast('Cliente atualizado','green');
   } else {
@@ -343,7 +352,7 @@ function salvarCliente(){
     if(nCartao==null&&st){ nCartao=cartoesMenorLivre(st); }
     const novoCli={
       id:nextId('clientes'),
-      nome,tel,end,referencia,lat,lng,locLink,rotaId,rotaOrdem,
+      nome,tel,end,referencia,lat,lng,locLink,rotaId,rotaOrdem,visitaMensal,
       ativo:true,
       dataCadastro:today(),
       cartaoNum:nCartao,
@@ -429,6 +438,7 @@ function editarCliente(id){
   document.getElementById('cliente-loc').value=clienteTemPin(c)?(c.lat+', '+c.lng):(c.locLink||'');
   populateRotaSelect(c.rotaId||'');
   document.getElementById('cliente-rota-ordem').value=c.rotaOrdem||'';
+  document.getElementById('cliente-visita-mensal').checked=!!c.visitaMensal;
   if(typeof creditoFormCliente==='function') creditoFormCliente(c);
   document.getElementById('modal-cliente-title').textContent=`Editar Cliente ${fmtClienteNum(c.id)}`;
   document.getElementById('modal-cliente').classList.add('open');

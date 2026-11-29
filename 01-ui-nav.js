@@ -640,6 +640,7 @@ function goto(page, semHistorico=false){
   // entrar pelo menu sempre abre sem os filtros de atalho do painel
   if(page==='vendas') vendaDiaFiltro='';
   if(page==='financeiro') finDiaFiltro=null;
+  if(page==='meudia'&&typeof meuDiaDia!=='undefined') meuDiaDia='';
   if(page==='estoque') estoqueBaixoFiltro=false;
   render(page);
   requestAnimationFrame(ajustarStickyTabela);
@@ -1177,3 +1178,16 @@ function fecharJanelaGestaoPro(){
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',varrer);
   new MutationObserver(agendar).observe(document.body||document.documentElement,{childList:true,subtree:true});
 })();
+
+// ============ INDICADOR "SEM INTERNET" (v5.100.6) ============
+// Mostra um selo na barra superior enquanto o aparelho está offline. O app segue funcionando (dados no aparelho);
+// o WhatsApp abre direto pelo aplicativo e a mensagem sai quando o sinal voltar.
+function atualizarIndicadorOffline(){
+  const el=document.getElementById('offline-pill'); if(!el) return;
+  const off=(typeof navigator!=='undefined'&&navigator.onLine===false);
+  el.style.display=off?'inline-flex':'none';
+  if(off&&window.lucide&&typeof lucide.createIcons==='function') lucide.createIcons();
+}
+window.addEventListener('online',()=>{ atualizarIndicadorOffline(); showToast('Internet de volta','green'); });
+window.addEventListener('offline',()=>{ atualizarIndicadorOffline(); showToast('Sem internet — o app continua funcionando'); });
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',atualizarIndicadorOffline); else atualizarIndicadorOffline();

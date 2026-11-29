@@ -7,6 +7,7 @@
 // "Em preparação" para sempre. Por isso só entram pedidos dos últimos N dias.
 const MEUDIA_DIAS_ENTREGA = 30;
 let meuDiaRota = ''; // '' = todas as rotas | 'none' = sem rota | id da rota
+let meuDiaDia = '';  // v5.100.4: 'AAAA-MM-DD' = só quem está agendado nesse dia (vem do calendário do Início)
 
 function meuDiaDataLimite(hoje, dias){
   const [y,m,d] = String(hoje).split('-').map(Number);
@@ -67,6 +68,7 @@ function meuDiaOrdenar(lista){
   });
 }
 
+function meuDiaDiaLimpar(){ meuDiaDia = ''; meuDiaOtim = null; renderMeuDia(); }
 function meuDiaSelecionarRota(v){ meuDiaRota = v; meuDiaOtim = null; renderMeuDia(); }
 
 // ---- Rota otimizada (v5.51) ----
@@ -120,6 +122,7 @@ function meuDiaParadasFiltradas(){
   let todas = getParadasDoDia();
   if(meuDiaRota==='none') todas = todas.filter(p=>!p.rotaId);
   else if(meuDiaRota) todas = todas.filter(p=>String(p.rotaId||'')===String(meuDiaRota));
+  if(meuDiaDia && typeof calClientesDoDia==='function'){ const ids = calClientesDoDia(meuDiaDia); todas = todas.filter(p=>ids.has(String(p.id))); }
   return todas;
 }
 function meuDiaOtimizar(){
@@ -289,6 +292,8 @@ function renderMeuDia(){
   }
 
   meuDiaPartidaBox();
+  const chipDia = document.getElementById('meudia-filtro-dia');
+  if(chipDia) chipDia.innerHTML = meuDiaDia ? filtroAtivoHtml('Agendados em '+fmtDate(meuDiaDia),'meuDiaDiaLimpar()') : '';
   const todas = meuDiaParadasFiltradas();
 
   // v5.47: follow-ups do CRM (próximas ações, atividades vencidas, negócios sem próxima ação)

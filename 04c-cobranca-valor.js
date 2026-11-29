@@ -218,7 +218,7 @@ async function cobEnviar(modo){
   const r = cobMontar(clienteId, esc);
   const lembrar = !!(document.getElementById('cob-lembrar') && document.getElementById('cob-lembrar').checked);
   closeModal('modal-cobranca');
-  await envioDocEnviar({titulo:'Cobrança', clienteId, texto:r.msg, doc:()=>r.doc, pix:r.pix, nomeArq:'cobranca',
+  await envioDocEnviar({titulo:'Cobrança', clienteId, valor:esc.valor, texto:r.msg, doc:()=>r.doc, pix:r.pix, nomeArq:'cobranca',
     aoEnviar:()=>{ registrarCobranca(clienteId); if(lembrar) cobAgendarLembrete(clienteId); }}, modo || 'texto');
 }
 // "Cobrar de novo em 3 dias": cria o agendamento de cobrança no calendário

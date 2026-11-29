@@ -90,12 +90,12 @@ function renderFinanceiro(){
   if(tipoFiltro) list=list.filter(f=>f.tipo===tipoFiltro);
   if(mes) list=list.filter(f=>String(f.data||'').startsWith(mes));
   // Atalho dos cards "Recebido hoje" / "Gastos do dia": mesma regra do painel, para o total bater
-  if(finDiaFiltro) list=list.filter(f=>f.data===finDiaFiltro.data&&(finDiaFiltro.modo==='recebido'
+  if(finDiaFiltro) list=list.filter(f=>f.data===finDiaFiltro.data&&(finDiaFiltro.modo==='todos'?true:finDiaFiltro.modo==='recebido'
     ?(f.tipo==='entrada'&&(f.vendaId||f.pagamentoId))
     :(f.tipo==='saida'&&!f.retirada)));
   const chipFD=document.getElementById('fin-filtro-dia');
   if(chipFD) chipFD.innerHTML=finDiaFiltro
-    ?filtroAtivoHtml((finDiaFiltro.modo==='recebido'?'Recebido hoje':'Gastos do dia')+' · '+fmtDate(finDiaFiltro.data)+' · '+fmt(list.reduce((s,f)=>s+f.valor,0)),'finDiaLimpar()')
+    ?filtroAtivoHtml((finDiaFiltro.modo==='todos'?'Movimentação do dia':finDiaFiltro.modo==='recebido'?'Recebido hoje':'Gastos do dia')+' · '+fmtDate(finDiaFiltro.data)+' · '+fmt(list.reduce((s,f)=>s+f.valor,0)),'finDiaLimpar()')
     :'';
   const tb=document.getElementById('fin-table');
   if(list.length===0){tb.innerHTML='<div class="empty-inline"><i data-lucide="inbox"></i><span>Nenhuma movimentação neste período</span></div>';return;}
@@ -192,7 +192,7 @@ function excluirLancamento(id){
 
 // ============ RELATÓRIO POR PERÍODO ============
 function showRelTab(tab,btn){
-  ['periodo','dre','fluxo','inadimplencia','balanco','caixa','previsao'].forEach(t=>{
+  ['periodo','dre','fluxo','inadimplencia','balanco','caixa','previsao','descontos'].forEach(t=>{
     const el=document.getElementById('rel-tab-'+t);
     if(el) el.style.display=t===tab?'block':'none';
   });
@@ -200,6 +200,7 @@ function showRelTab(tab,btn){
   if(btn) btn.classList.add('active');
   if(tab==='caixa'&&typeof relRenderCaixa==='function') relRenderCaixa();
   if(tab==='previsao'&&typeof relRenderPrevisao==='function') relRenderPrevisao();
+  if(tab==='descontos') relRenderDescontos();
 }
 
 function initRelatorio(){
@@ -700,7 +701,7 @@ function gerarInadimplencia(){
             ${encAtivo?`<td>${l.encargos>0?fmt(l.encargos):'—'}</td>`:''}
             <td><span class="badge ${l.maiorAtraso>30?'badge-red':'badge-yellow'}">${l.maiorAtraso} dias</span></td>
             <td style="font-size:12px">${l.ultimoPagamento?fmtDate(l.ultimoPagamento.data)+' · '+fmt(l.ultimoPagamento.valor):'<span style="color:var(--muted)">Nunca</span>'}</td>
-            <td>${l.cliente.tel?`<a href="https://wa.me/55${l.cliente.tel.replace(/\D/g,'')}" target="_blank" class="btn btn-whatsapp btn-sm" style="font-size:11px;padding:4px 10px">WhatsApp</a>`:'—'}</td>
+            <td>${l.cliente.tel?`<a href="javascript:void(0)" onclick="abrirWhatsApp('${l.cliente.tel.replace(/\D/g,'')}','')" class="btn btn-whatsapp btn-sm" style="font-size:11px;padding:4px 10px">WhatsApp</a>`:'—'}</td>
           </tr>`).join('')}
         </tbody>
         <tfoot><tr style="background:var(--card-2);border-top:2px solid var(--border)">
@@ -896,3 +897,47 @@ function gerarBalanco(){
     </div>`;
 }
 
+
+// ============ RELATÓRIO DE DESCONTOS (v5.100.7) ============
+// Três origens de desconto: (1) ao receber — quitação/antecipação (pagamento com desconto:true);
+// (2) condição de pagamento na venda (à vista/Pix: descontoCondicaoValor); (3) desconto extra digitado na venda (descontoExtra).
+// Só lê; não grava nada. O % é o desconto sobre o faturamento do mês (vendas do mês).
+let relDescMes='';
+function relDescEventos(){
+  const ev=[];
+  (state.pagamentos||[]).forEach(p=>{ if(p.desconto&&p.data&&p.valor>0) ev.push({data:p.data,clienteId:p.clienteId,valor:p.valor,tipo:'receb'}); });
+  (state.vendas||[]).forEach(v=>{
+    if(v.tipo==='orcamento'||!v.data) return;
+    if((v.descontoCondicaoValor||0)>0.009) ev.push({data:v.data,clienteId:v.clienteId,valor:v.descontoCondicaoValor,tipo:'cond'});
+    if((v.descontoExtra||0)>0.009) ev.push({data:v.data,clienteId:v.clienteId,valor:v.descontoExtra,tipo:'extra'});
+  });
+  return ev;
+}
+function relDescSetMes(v){ relDescMes=v||''; relRenderDescontos(); }
+function relRenderDescontos(){
+  const el=document.getElementById('rel-tab-descontos-conteudo'); if(!el) return;
+  const hoje=today();
+  if(!relDescMes) relDescMes=hoje.slice(0,7);
+  const ev=relDescEventos();
+  const fat={}; (state.vendas||[]).forEach(v=>{ if(v.tipo!=='orcamento'&&v.data){ const m=v.data.slice(0,7); fat[m]=(fat[m]||0)+(v.total||0); } });
+  const porMes={};
+  ev.forEach(e=>{ const m=e.data.slice(0,7); const o=porMes[m]||(porMes[m]={receb:0,cond:0,extra:0,n:0}); o[e.tipo]+=e.valor; o.n++; });
+  const meses=(typeof getUltimosMeses==='function'?getUltimosMeses(12):Object.keys(porMes).sort()).slice().reverse();
+  const linhasMes=meses.filter(m=>porMes[m]).map(m=>{
+    const o=porMes[m], tot=o.receb+o.cond+o.extra, pct=fat[m]>0?(tot/fat[m]*100):0;
+    return `<tr><td data-label="Mês">${m.slice(5)}/${m.slice(0,4)}</td><td data-label="Ao receber">${fmt(o.receb)}</td><td data-label="Condição de pagamento">${fmt(o.cond)}</td><td data-label="Extra na venda">${fmt(o.extra)}</td><td data-label="Total"><strong>${fmt(tot)}</strong></td><td data-label="% do faturamento">${pct.toFixed(1).replace('.',',')}%</td></tr>`;
+  }).join('');
+  const doMes=ev.filter(e=>e.data.startsWith(relDescMes));
+  const porCli={};
+  doMes.forEach(e=>{ const o=porCli[e.clienteId]||(porCli[e.clienteId]={valor:0,n:0}); o.valor+=e.valor; o.n++; });
+  const cli=Object.keys(porCli).map(id=>({id:+id,c:getCliente(+id),...porCli[id]})).sort((a,b)=>b.valor-a.valor);
+  const totMes=doMes.reduce((s,e)=>s+e.valor,0);
+  el.innerHTML=`
+    <div class="relatorio-filtros" style="margin-bottom:12px"><div class="form-group" style="margin:0"><label>Mês</label><input type="month" class="form-control" value="${relDescMes}" onchange="relDescSetMes(this.value)"></div></div>
+    <div style="font-size:13px;margin-bottom:12px">Em <strong>${relDescMes.slice(5)}/${relDescMes.slice(0,4)}</strong>: <strong>${fmt(totMes)}</strong> concedidos em <strong>${doMes.length}</strong> desconto(s)${fat[relDescMes]>0?` · <strong>${(totMes/fat[relDescMes]*100).toFixed(1).replace('.',',')}%</strong> do faturamento do mês (${fmt(fat[relDescMes])})`:''}</div>
+    <h4 style="margin:14px 0 6px">Por cliente no mês</h4>
+    <div class="table-card table-cards"><div class="table-scroll"><table><thead><tr><th>Cliente</th><th>Descontos</th><th>Total concedido</th></tr></thead><tbody>${cli.length?cli.map(x=>`<tr><td data-label="Cliente">${x.c?escapeHtml(x.c.nome):'Cliente removido'}</td><td data-label="Descontos">${x.n}</td><td data-label="Total concedido"><strong>${fmt(x.valor)}</strong></td></tr>`).join(''):'<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:20px">Nenhum desconto neste mês</td></tr>'}</tbody></table></div></div>
+    <h4 style="margin:18px 0 6px">Mês a mês (últimos 12)</h4>
+    <div class="table-card table-cards"><div class="table-scroll"><table><thead><tr><th>Mês</th><th>Ao receber</th><th>Condição de pagamento</th><th>Extra na venda</th><th>Total</th><th>% do faturamento</th></tr></thead><tbody>${linhasMes||'<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px">Nenhum desconto registrado</td></tr>'}</tbody></table></div></div>
+    <p style="font-size:11.5px;color:var(--muted);margin-top:10px">Ao receber = quitação/antecipação · Condição de pagamento = desconto à vista/Pix na venda · Extra = desconto digitado na venda.</p>`;
+}

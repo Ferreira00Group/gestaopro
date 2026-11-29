@@ -81,7 +81,7 @@ function crmWhats(tel,msg){
   let d=String(tel||'').replace(/\D/g,'');
   if(!d){ showToast('Sem telefone cadastrado','red'); return; }
   if(d.length<=11) d='55'+d;
-  window.open('https://wa.me/'+d+(msg?'?text='+encodeURIComponent(msg):''),'_blank');
+  abrirWhatsApp(d,msg);
 }
 
 // ── Modais (criados uma vez, no primeiro uso) ──

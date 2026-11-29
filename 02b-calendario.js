@@ -284,17 +284,19 @@ function calRenderAgendados(A){
     const c = getCliente(i.clienteId);
     const cartao = typeof cartoesDoCliente==='function' ? cartoesDoCliente(i.clienteId) : null;
     const st = CAL_ST[i.st];
-    const txtSt = i.st==='feito' ? (i.tipo==='cobranca'?'Cobrado':'Atendido') : st.txt;
+    const txtSt = i.st==='feito' ? (i.tipo==='cobranca'?'Cobrado':'Atendido') : (i.st==='faltou'&&i.ag&&i.ag.faltaPor==='eu' ? 'Não fui' : st.txt);
     const sub = [i.tipo==='cobranca'?(i.auto?'Promessa de pagamento':'Cobrança'):'Visita/entrega',
                  (i.tipo==='cobranca' && i.valor>0)?calMoney(i.valor):'', i.obs].filter(Boolean).map(escapeHtml).join(' · ');
     const acoes = (i.ag && (i.st==='agendado'||i.st==='pendente'))
       ? '<div class="cal-acts">'
         +'<button type="button" title="Marcar como feito" onclick="calMarcar('+i.ag.id+',\'feito\')"><i data-lucide="check" class="ic"></i></button>'
         +'<button type="button" title="Adiar para amanhã" onclick="calAdiar('+i.ag.id+')"><i data-lucide="calendar-clock" class="ic"></i></button>'
-        +'<button type="button" title="Faltou" onclick="calMarcar('+i.ag.id+',\'faltou\')"><i data-lucide="x" class="ic"></i></button>'
+        +'<button type="button" title="Faltou" onclick="calPerguntarFalta('+i.ag.id+')"><i data-lucide="x" class="ic"></i></button>'
         +'<button type="button" title="Editar" onclick="calAbrirModal('+i.ag.id+')"><i data-lucide="pencil" class="ic"></i></button>'
         +'</div>'
-      : (i.ag ? '<div class="cal-acts"><button type="button" title="Editar" onclick="calAbrirModal('+i.ag.id+')"><i data-lucide="pencil" class="ic"></i></button></div>' : '');
+      : (i.ag ? '<div class="cal-acts">'
+        +(i.st==='faltou' ? '<button type="button" class="cal-undo" title="Desfazer \'Faltou\'" onclick="calDesfazerFaltou('+i.ag.id+')"><i data-lucide="undo-2" class="ic"></i></button>' : '')
+        +'<button type="button" title="Editar" onclick="calAbrirModal('+i.ag.id+')"><i data-lucide="pencil" class="ic"></i></button></div>' : '');
     return '<div class="cal-it">'
       +'<span class="cal-ic '+(i.tipo==='cobranca'?'c':'v')+'"><i data-lucide="'+(i.tipo==='cobranca'?'banknote':'truck')+'" class="ic"></i></span>'
       +'<div class="cal-info"><div class="cal-nome" onclick="abrirCartaoCliente('+i.clienteId+')">'+(cartao!=null&&cartao!==''?'<span class="cal-num">#'+escapeHtml(String(cartao).padStart(3,'0'))+'</span> ':'')+escapeHtml(c.nome)+'</div>'
@@ -319,6 +321,13 @@ function calRenderAgendados(A){
     +'<div class="cal-agend-s">'+resumo+'</div></div>'
     +'<div class="cal-agend-btns">'+(futuro?'':'<button type="button" class="btn btn-outline btn-sm" onclick="fechamentoDiaAbrir()" title="Fechamento do dia"><i data-lucide="clipboard-check" class="ic"></i>Fechar o dia</button>')
     +'<button type="button" class="btn btn-primary btn-sm" onclick="calAbrirModal()"><i data-lucide="plus" class="ic"></i>Agendar</button></div></div>'
+    +'<div class="cal-atalhos"><span>Ver este dia em:</span>'
+    +'<button type="button" onclick="calIrRotas()"><i data-lucide="route" class="ic"></i>Rotas</button>'
+    +'<button type="button" onclick="calIrClientes()"><i data-lucide="users" class="ic"></i>Clientes</button>'
+    +'<button type="button" onclick="calIrCaixa()"><i data-lucide="wallet" class="ic"></i>Caixa</button></div>'
+    +'<div class="cal-atalhos"><span>Preparar o dia:</span>'
+    +'<button type="button" onclick="calCargaAbrir()"><i data-lucide="package" class="ic"></i>Lista de carga</button>'
+    +'<button type="button" onclick="calRoteiroAbrir()"><i data-lucide="map" class="ic"></i>Roteiro</button></div>'
     +linhaCobr+lista+sug;
 }
 
@@ -330,6 +339,58 @@ function calMarcar(id, status){
   calSalvarLocal();
   calRenderTudo(true);
   showToast(status==='feito'?'Marcado como feito':'Marcado como faltou');
+}
+// v5.100.6 — "Faltou" pergunta quem faltou: Cliente (conta no score) ou "Não fui" (não conta)
+let _calFaltaId = null;
+function calPerguntarFalta(id){
+  const a = calAg().find(x=>x.id==id); if(!a) return;
+  if(a.tipo !== 'cobranca'){ calMarcar(id,'faltou'); return; } // visita não entra no score: sem pergunta
+  _calFaltaId = id;
+  document.getElementById('modal-falta').classList.add('open');
+}
+function calConfirmarFalta(quem){
+  const a = calAg().find(x=>x.id==_calFaltaId);
+  closeModal('modal-falta');
+  if(!a) return;
+  a.faltaPor = quem;
+  calMarcar(a.id,'faltou');
+}
+// v5.100.4 — desfaz "Faltou": volta para "Agendado" (se a data já passou, o app mostra "Não feito" sozinho)
+function calDesfazerFaltou(id){
+  const a = calAg().find(x=>x.id==id); if(!a || a.status!=='faltou') return;
+  a.status = 'agendado'; delete a.faltaPor;
+  calSalvarLocal();
+  calRenderTudo(true);
+  showToast('"Faltou" desfeito');
+}
+// v5.100.4 — atalhos do dia escolhido no calendário para Rotas, Clientes e Caixa.
+// Rotas e Clientes mostram só quem está agendado (ou com promessa) naquele dia; Caixa mostra os lançamentos do dia.
+function calClientesDoDia(d){
+  const A = _calAgg || calAgregar();
+  return new Set(calItensDoDia(A, d, today()).map(i=>String(i.clienteId)));
+}
+function calIrRotas(){
+  const d = calDiaSel();
+  goto('meudia');
+  meuDiaDia = d; meuDiaRota = ''; meuDiaOtim = null;
+  renderMeuDia();
+}
+function calIrClientes(){
+  const d = calDiaSel();
+  goto('clientes');
+  clienteDiaFiltro = d;
+  renderClientes();
+}
+function calIrCaixa(){
+  const d = calDiaSel();
+  goto('financeiro');
+  const aba=document.querySelector('#page-financeiro .tabs .tab:nth-child(1)');
+  showFinTab('movimentacoes',aba);
+  finMostrarTodas=false;
+  finDiaFiltro={data:d,modo:'todos'};
+  const mesEl=document.getElementById('fin-filtro-mes'); if(mesEl) mesEl.value=d.slice(0,7);
+  const selTipo=document.getElementById('fin-filtro-tipo'); if(selTipo) selTipo.value='';
+  renderFinanceiro();
 }
 function calAdiar(id){
   const a = calAg().find(x=>x.id==id); if(!a) return;
@@ -441,4 +502,181 @@ function calRenderTudo(forcar){
   calAtualizarCards(_calAgg);
   calRenderAgendados(_calAgg);
   if(window.lucide && typeof lucide.createIcons==='function') lucide.createIcons();
+}
+
+// ============ VISITA MENSAL AUTOMÁTICA (v5.100.6) ============
+// Cliente com "Visita mensal automática" ligada ganha uma visita no calendário no mesmo dia da última compra, no mês seguinte
+// (se esse dia já passou, no próximo mês em que ele cair a partir de hoje). Não repete: guarda em cliente.visitaMensalUltima
+// a data já gerada — se você apagar ou mudar a visita, ela NÃO volta sozinha. Só cria se o cliente não tiver outra visita
+// marcada daqui para frente.
+function visitaMensalGarantir(){
+  if(typeof relSomaMeses !== 'function') return;
+  const hoje = today();
+  let criou = 0;
+  (state.clientes||[]).forEach(c=>{
+    if(!c.visitaMensal || !estaAtivo(c)) return;
+    const datas = (state.vendas||[]).filter(v=>v.clienteId===c.id && v.tipo!=='orcamento' && v.data).map(v=>String(v.data).slice(0,10)).sort();
+    if(!datas.length) return;
+    let alvo = relProximaPrevista(datas[datas.length-1]);
+    let guarda = 0;
+    while(alvo < hoje && guarda++ < 24) alvo = relSomaMeses(alvo, 1);
+    if(c.visitaMensalUltima === alvo) return;
+    if(calAg().some(a=>a.clienteId==c.id && a.tipo==='visita' && a.status!=='faltou' && a.data>=hoje)) return;
+    calAg().push({id:calNovoId(), clienteId:c.id, data:alvo, tipo:'visita', status:'agendado', obs:'Visita mensal', auto:'mensal', criadoEm:hoje});
+    c.visitaMensalUltima = alvo;
+    criou++;
+  });
+  if(criou) marcarAlterado();
+  return criou;
+}
+
+// ============ LISTA DE CARGA E ROTEIRO DO DIA (v5.100.7) ============
+// Só leem o calendário, as vendas e os cadastros; não gravam nada.
+function calModalDia(id, titulo){
+  if(!document.getElementById(id)){
+    const w = document.createElement('div');
+    w.innerHTML = '<div class="modal-overlay" id="'+id+'"><div class="modal"><div class="modal-header"><h3 id="'+id+'-t"></h3><button class="modal-close" onclick="closeModal(\''+id+'\')"><i data-lucide="x" class="ic"></i></button></div><div class="modal-body" id="'+id+'-b"></div></div></div>';
+    document.body.appendChild(w.firstElementChild);
+  }
+  document.getElementById(id+'-t').textContent = titulo;
+  return document.getElementById(id+'-b');
+}
+// Clientes do dia, sem quem faltou. tipos: ['visita'] ou ['visita','cobranca']
+function calClientesDoDiaLista(d, tipos){
+  const A = _calAgg || calAgregar();
+  const vistos = new Set(), out = [];
+  calItensDoDia(A, d, today()).forEach(i=>{
+    if(i.st==='faltou' || tipos.indexOf(i.tipo)<0 || vistos.has(String(i.clienteId))) return;
+    const c = getCliente(i.clienteId); if(!c) return;
+    vistos.add(String(i.clienteId)); out.push(c);
+  });
+  return out;
+}
+
+// ── Lista de carga: soma do que cada cliente agendado para VISITA comprou na última compra ──
+function calUltimaCompra(clienteId){
+  const vs = (state.vendas||[]).filter(v=>v.clienteId==clienteId && v.tipo!=='orcamento' && v.data && (v.itens||[]).length)
+    .sort((a,b)=>String(b.data).localeCompare(String(a.data)) || (Number(b.id)||0)-(Number(a.id)||0));
+  return vs[0] || null;
+}
+function calCargaDados(d){
+  const clientes = calClientesDoDiaLista(d, ['visita']);
+  const total = {}, porCliente = [], semHistorico = [];
+  clientes.forEach(c=>{
+    const v = calUltimaCompra(c.id);
+    if(!v){ semHistorico.push(c.nome); return; }
+    const linhas = [];
+    (v.itens||[]).forEach(it=>{
+      if(it.brinde || !(it.qtd>0)) return;
+      const nome = nomeItemVenda(it);
+      const k = it.avulso ? 'a:'+nome : (it.produtoId+'|'+(it.varianteId||''));
+      const o = total[k] || (total[k] = {nome, qtd:0, clientes:0});
+      o.qtd += it.qtd; o.clientes++;
+      linhas.push(it.qtd+'× '+nome);
+    });
+    porCliente.push({nome:c.nome, data:v.data, linhas});
+  });
+  return {clientes, total:Object.values(total).sort((a,b)=>b.qtd-a.qtd || a.nome.localeCompare(b.nome,'pt-BR')), porCliente, semHistorico};
+}
+function calCargaTexto(d, D){
+  let t = 'Carga do dia '+fmtDate(d)+'\n';
+  D.total.forEach(x=>{ t += '• '+x.qtd+'× '+x.nome+'\n'; });
+  if(D.semHistorico.length) t += '\nSem compra anterior: '+D.semHistorico.join(', ')+'\n';
+  return t;
+}
+function calCargaAbrir(){
+  const d = calDiaSel(), D = calCargaDados(d);
+  const b = calModalDia('modal-carga', 'Lista de carga · '+calCurto(d));
+  if(!D.clientes.length){
+    b.innerHTML = '<p style="color:var(--muted)">Nenhuma visita agendada para este dia.</p>';
+  } else {
+    b.innerHTML =
+      '<div style="font-size:13px;margin-bottom:10px">'+D.clientes.length+' cliente'+(D.clientes.length!==1?'s':'')+' com visita · pela <strong>última compra</strong> de cada um</div>'
+      +(D.total.length
+        ? '<div class="table-card"><table><thead><tr><th>Produto</th><th style="text-align:right">Levar</th><th style="text-align:right">Clientes</th></tr></thead><tbody>'
+          +D.total.map(x=>'<tr><td>'+escapeHtml(x.nome)+'</td><td style="text-align:right"><strong>'+x.qtd+'</strong></td><td style="text-align:right;color:var(--muted)">'+x.clientes+'</td></tr>').join('')
+          +'</tbody></table></div>'
+        : '<p style="color:var(--muted)">Nenhum cliente deste dia tem compra anterior.</p>')
+      +(D.semHistorico.length?'<p style="font-size:12.5px;color:var(--muted);margin-top:10px">Sem compra anterior (não entram na soma): '+D.semHistorico.map(escapeHtml).join(', ')+'</p>':'')
+      +(D.porCliente.length?'<details style="margin-top:12px"><summary style="cursor:pointer;font-size:13px">Ver por cliente</summary>'
+          +D.porCliente.map(x=>'<div style="font-size:12.5px;padding:6px 0;border-top:1px dashed var(--border)"><strong>'+escapeHtml(x.nome)+'</strong> <span style="color:var(--muted)">(compra de '+fmtDate(x.data)+')</span><div style="color:var(--muted)">'+x.linhas.map(escapeHtml).join(' · ')+'</div></div>').join('')
+          +'</details>':'')
+      +'<div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="btn btn-outline btn-sm" onclick="calCargaCopiar()"><i data-lucide="copy" class="ic"></i>Copiar lista</button></div>';
+  }
+  document.getElementById('modal-carga').classList.add('open');
+  if(window.lucide && lucide.createIcons) lucide.createIcons();
+}
+function calCargaCopiar(){ const d = calDiaSel(); copiarTexto(calCargaTexto(d, calCargaDados(d)), 'Lista copiada!'); }
+
+// ── Roteiro do dia: agrupa por rota; dentro da rota, respeita a "ordem de visita" e organiza o resto pelo mais próximo ──
+let _calRot = null; // {pts:[{lat,lng}], pos, volta}
+function calRoteiroAbrir(){
+  const d = calDiaSel();
+  if(!calClientesDoDiaLista(d, ['visita','cobranca']).length){ showToast('Ninguém agendado neste dia','red'); return; }
+  const pf = state.pontoPartida;
+  if(state.partidaModo==='fixo' && pf && typeof pf.lat==='number'){ calRoteiroMontar(d, {lat:pf.lat,lng:pf.lng}); return; }
+  if(!navigator.geolocation){ calRoteiroMontar(d, null); return; }
+  showToast('Pegando sua localização…','');
+  navigator.geolocation.getCurrentPosition(
+    p=>calRoteiroMontar(d, {lat:p.coords.latitude,lng:p.coords.longitude}),
+    ()=>{ showToast('Sem GPS agora: a rota parte de uma das paradas','red'); calRoteiroMontar(d, null); },
+    {enableHighAccuracy:false,timeout:10000,maximumAge:120000}
+  );
+}
+function calRoteiroMontar(d, pos){
+  const clientes = calClientesDoDiaLista(d, ['visita','cobranca']);
+  const grupos = new Map();
+  clientes.forEach(c=>{ const k = c.rotaId ? String(c.rotaId) : 'none'; if(!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(c); });
+  const chaves = [...grupos.keys()].sort((a,b)=>{
+    if(a==='none') return 1; if(b==='none') return -1;
+    const ia = state.rotas.findIndex(r=>String(r.id)===a), ib = state.rotas.findIndex(r=>String(r.id)===b);
+    return ia-ib;
+  });
+  let atual = pos, km = 0;
+  const seq = []; // {c, rotaNome}
+  chaves.forEach(k=>{
+    const lista = grupos.get(k), rota = k==='none' ? null : getRota(k), rotaNome = rota ? rota.nome : 'Sem rota';
+    const comOrdem = lista.filter(c=>c.rotaOrdem>0).sort((a,b)=>a.rotaOrdem-b.rotaOrdem);
+    const resto = lista.filter(c=>!(c.rotaOrdem>0));
+    const comPin = resto.filter(clienteTemPin), semPin = resto.filter(c=>!clienteTemPin(c)).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR'));
+    const empilha = c=>{ if(clienteTemPin(c)){ if(atual) km += geoKm(atual, c); atual = {lat:c.lat, lng:c.lng}; } seq.push({c, rotaNome}); };
+    comOrdem.forEach(empilha);
+    const r = ordenarRotaCurta(atual, comPin.map(c=>({id:c.id,lat:c.lat,lng:c.lng})));
+    r.ordem.forEach(pt=>{ empilha(comPin.find(c=>c.id===pt.id)); });
+    semPin.forEach(empilha);
+  });
+  const pts = seq.filter(x=>clienteTemPin(x.c)).map(x=>({lat:x.c.lat,lng:x.c.lng}));
+  const volta = !!(state.voltarInicio && pos);
+  if(volta && pts.length) km += geoKm(pts[pts.length-1], pos);
+  _calRot = {pts, pos, volta};
+  const semLoc = seq.filter(x=>!clienteTemPin(x.c)).length;
+  const T = volta ? MEUDIA_MAX_TRECHO-1 : MEUDIA_MAX_TRECHO, nTrechos = Math.ceil(pts.length/T);
+  const b = calModalDia('modal-roteiro', 'Roteiro · '+calCurto(d));
+  let ultimaRota = null, n = 0;
+  b.innerHTML =
+    '<div style="font-size:13px;margin-bottom:10px">'+seq.length+' parada'+(seq.length!==1?'s':'')+(pts.length?' · ~'+km.toFixed(1).replace('.',',')+' km em linha reta':'')+(pos?'':' · sem ponto de partida (parte de uma parada)')+'</div>'
+    +(semLoc?'<div style="font-size:12.5px;color:#E3C16F;margin-bottom:10px">⚠️ '+semLoc+' cliente'+(semLoc>1?'s':'')+' sem localização salva: ficam no fim da rota e fora do mapa.</div>':'')
+    +seq.map(x=>{
+      n++;
+      const cab = x.rotaNome!==ultimaRota ? '<div style="font-weight:700;font-size:12px;color:var(--gold);margin:10px 0 2px;text-transform:uppercase;letter-spacing:.04em">'+escapeHtml(x.rotaNome)+'</div>' : '';
+      ultimaRota = x.rotaNome;
+      const end = [x.c.end, x.c.referencia].filter(Boolean).join(' — ');
+      return cab+'<div style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px dashed var(--border)"><span style="color:var(--muted);font-weight:700;min-width:22px">'+n+'.</span>'
+        +'<div style="flex:1;min-width:0"><div style="font-weight:600">'+escapeHtml(x.c.nome)+(clienteTemPin(x.c)?'':' <span class="badge badge-gray">sem localização</span>')+'</div>'
+        +(end?'<div style="font-size:12px;color:var(--muted)">'+escapeHtml(end)+'</div>':'')+'</div>'
+        +((clienteTemPin(x.c)||x.c.locLink||x.c.end)?'<button class="btn btn-outline btn-sm" onclick="meuDiaIrAte('+x.c.id+')" title="Ir até lá">🧭</button>':'')+'</div>';
+    }).join('')
+    +(nTrechos?'<div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px">'
+        +Array.from({length:nTrechos},(_,k)=>'<button class="btn btn-primary btn-sm" onclick="calRoteiroTrecho('+k+')"><i data-lucide="map" class="ic"></i>Abrir '+(nTrechos>1?'trecho '+(k+1)+' de '+nTrechos+' ':'')+'no mapa</button>').join('')+'</div>'
+        +(nTrechos>1?'<div style="font-size:11.5px;color:var(--muted);margin-top:6px">O Google Maps aceita até '+MEUDIA_MAX_TRECHO+' paradas por trajeto, por isso a rota vem em trechos.</div>':''):'');
+  document.getElementById('modal-roteiro').classList.add('open');
+  if(window.lucide && lucide.createIcons) lucide.createIcons();
+}
+function calRoteiroTrecho(k){
+  if(!_calRot) return;
+  const {pts, pos, volta} = _calRot, T = volta ? MEUDIA_MAX_TRECHO-1 : MEUDIA_MAX_TRECHO;
+  const ini = k*T, grupo = pts.slice(ini, ini+T); if(!grupo.length) return;
+  const origem = k===0 ? pos : pts[ini-1];
+  const ultimo = (ini+T) >= pts.length;
+  window.open(meuDiaMapsUrl(origem, grupo, (volta&&ultimo)?pos:null), '_blank');
 }

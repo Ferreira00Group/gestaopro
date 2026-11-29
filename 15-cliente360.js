@@ -180,6 +180,7 @@ function c360Render(){
              <div>Recência: <strong style="color:var(--text)">${scoreObj.detalhes.rec}/15 pts</strong></div>`}
       </div>
     </div>` : ''}
+    ${c360ContatosHtml(c)}
     <div class="c360-secao">Tags</div>
     <div class="c360-tags">${tags.map((t,i)=>`<span class="crm-chip">${escapeHtml(t)}<button onclick="c360RemTag(${i})" title="Remover">×</button></span>`).join('')||'<span class="crm-card-sub">Nenhuma tag</span>'}</div>
     <div style="display:flex;gap:8px;margin-top:8px"><input class="form-control" id="c360-tag-input" list="c360-tags-list" maxlength="24" placeholder="Nova tag (ex: Atacado)" onkeydown="if(event.key==='Enter'){event.preventDefault();c360AddTag()}">
@@ -287,4 +288,14 @@ function crmRestaurarModelos(){
     });
     marcarAlterado(); renderCRM(); showToast(n?n+' modelo(s) restaurado(s)':'Todos os padrões já existem','green');
   });
+}
+
+// v5.100.7 — "Contatos enviados": últimos envios feitos pela folha "Enviar como" (cobrança, lembrete, recibo, comprovante...)
+function c360ContatosHtml(c){
+  const lista=(Array.isArray(c.contatos)?c.contatos:[]).slice().reverse();
+  let ultimo='Nenhum envio registrado ainda';
+  if(lista.length){ const n=diasEntre(lista[0].data,today()); ultimo='Último contato: '+(n<=0?'hoje':'há '+n+' dia'+(n>1?'s':''))+' ('+escapeHtml(lista[0].tipo)+')'; }
+  return `<div class="c360-secao">Contatos enviados</div>
+    <div class="crm-card-sub" style="margin-bottom:6px">${ultimo}</div>
+    ${lista.slice(0,8).map(x=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:4px 0;border-top:1px dashed var(--border)"><span>${fmtDate(x.data)}${x.hora?' '+escapeHtml(x.hora):''} · ${escapeHtml(x.tipo)} <span style="color:var(--muted)">(${x.modo==='print'?'print':'texto'})</span></span><span>${x.valor?fmt(x.valor):''}</span></div>`).join('')}`;
 }

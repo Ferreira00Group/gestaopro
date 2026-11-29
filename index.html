@@ -20,7 +20,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
-<link rel="stylesheet" href="styles.css?v=5.100.2">
+<link rel="stylesheet" href="styles.css?v=5.100.9">
 </head>
 <body>
 <div id="lock-screen" style="position:fixed;inset:0;z-index:99999;background:#0B0B0C;display:none;align-items:center;justify-content:center;padding:24px">
@@ -62,6 +62,7 @@
     <img src="logo-topbar.png" alt="GestãoPro" class="app-logo-img" style="height:38px;max-width:100%;object-fit:contain;display:block">
   </div>
   <div class="topbar-alerts">
+    <span id="offline-pill" class="offline-pill" style="display:none" title="Sem internet — o app continua funcionando e salva no aparelho"><i data-lucide="wifi-off" class="ic"></i>Sem internet</span>
     <button type="button" onclick="abrirModalDownloadSistema()" class="alert-bell" title="Baixar ZIP do Sistema (v5.91)" style="color:#FFF;border-color:rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;cursor:pointer"><i data-lucide="download" class="ic"></i></button>
     <button class="alert-bell" id="topbar-bell-backup" onclick="abrirBackupStatusModal()" title="Status do Backup"><i data-lucide="cloud" class="ic"></i><span class="badge-dot" id="backup-badge-dot" style="background:#4CC38A"></span></button>
   </div>
@@ -173,10 +174,8 @@
 <!-- DASHBOARD -->
 <div id="page-dashboard" class="page active">
   <div class="print-header"><h1>GestãoPRO — Dashboard</h1><p id="print-date-dashboard"></p></div>
-  <!-- AVISO DISCRETO: ALERTAS PENDENTES DA ANÁLISE -->
-  <div id="dash-aviso-analise" style="display:none;background:rgba(201,162,75,0.08);border:1px solid rgba(201,162,75,0.3);border-radius:10px;padding:9px 14px;margin-bottom:12px;font-size:12.5px;align-items:center;justify-content:space-between;cursor:pointer" onclick="abrirAtalhoCopilotoIA()"></div>
-
-  <!-- CALENDÁRIO (v5.100.2): comanda os cards do dia -->
+  <!-- CALENDÁRIO (v5.100.7): comanda os cards do dia -->
+  <div id="dash-aviso-desconto" style="display:none"></div>
   <div class="cal-card" id="cal-wrap"></div>
 
   <!-- DESEMPENHO DO DIA (segue o dia escolhido no calendário) -->
@@ -190,6 +189,9 @@
 
   <!-- AGENDADOS DO DIA (visitas/entregas e cobranças) -->
   <div class="cal-agend" id="cal-agend"></div>
+
+  <!-- PREVISÃO DOS PRÓXIMOS 7 DIAS (v5.100.9) -->
+  <div id="dash-previsao7"></div>
 
   <!-- ACESSO RÁPIDO -->
   <div class="dash-section-title"><i data-lucide="zap" class="ic"></i>Acesso rápido</div>
@@ -405,6 +407,7 @@
     </div>
   </div>
   <div id="meudia-partida-box" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;font-size:12.5px"></div>
+  <div id="meudia-filtro-dia"></div>
   <div id="meudia-lista"></div>
 </div>
 
@@ -793,6 +796,7 @@
     <button class="tab" onclick="showRelTab('balanco',this)">Balanço</button>
     <button class="tab" onclick="showRelTab('caixa',this)">Caixa Diário</button>
     <button class="tab" onclick="showRelTab('previsao',this)">Previsão de Vendas</button>
+    <button class="tab" onclick="showRelTab('descontos',this)">Descontos</button>
   </div>
 
   <!-- CAIXA DIÁRIO -->
@@ -806,6 +810,10 @@
   </div>
 
   <!-- PREVISÃO DE VENDAS -->
+  <div id="rel-tab-descontos" style="display:none">
+    <div id="rel-tab-descontos-conteudo"></div>
+  </div>
+
   <div id="rel-tab-previsao" style="display:none">
     <div id="rel-tab-previsao-conteudo"></div>
   </div>
@@ -1093,6 +1101,7 @@
           <button type="button" class="btn btn-outline btn-sm" onclick="abrirGerenciarRotas()" title="Gerenciar rotas"></button>
         </div>
       </div>
+      <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="cliente-visita-mensal" style="width:auto;margin:0"> Visita mensal automática</label><div style="font-size:11px;color:var(--muted);margin-top:4px">Agenda sozinha a visita do mês seguinte, no mesmo dia da última compra.</div></div>
       <div class="form-group"><label>Ordem de visita na rota (opcional)</label><input class="form-control" id="cliente-rota-ordem" type="number" min="1" step="1" inputmode="numeric" placeholder="Ex: 1 = primeira parada"></div>
       <div class="form-group"><label>Crédito no fiado — nível</label>
         <select class="form-control" id="cliente-nivel"></select>
@@ -1256,6 +1265,21 @@
 </div>
 
 <!-- CONFIRMAÇÃO GENÉRICA (substitui confirm() nativo, mais confiável no mobile) -->
+<!-- v5.100.7: quem faltou? -->
+<div class="modal-overlay" id="modal-falta">
+  <div class="modal" style="max-width:360px">
+    <div class="modal-header"><h3>Quem faltou?</h3><button class="modal-close" onclick="closeModal('modal-falta')"><i data-lucide="x" class="ic"></i></button></div>
+    <div class="modal-body">
+      <p style="font-size:13px;color:var(--muted);margin-bottom:14px">Só a falta do cliente entra no score de pontualidade.</p>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <button class="btn btn-primary" onclick="calConfirmarFalta('cliente')">Cliente faltou</button>
+        <button class="btn btn-outline" onclick="calConfirmarFalta('eu')">Não fui (fui eu)</button>
+        <button class="btn btn-outline" onclick="closeModal('modal-falta')">Cancelar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-confirmar">
   <div class="modal" style="max-width:360px">
     <div class="modal-header"><h3>Confirmar</h3><button class="modal-close" onclick="closeModal('modal-confirmar')"><i data-lucide="x" class="ic"></i></button></div>
@@ -1647,7 +1671,7 @@
       <div id="venda-campos-venda">
       <div class="form-group" style="margin-top:14px">
         <label>Data da Venda</label>
-        <input class="form-control" type="date" id="venda-data" onchange="if(typeof atualizarPainelCredito==='function')atualizarPainelCredito()">
+        <input class="form-control" type="date" id="venda-data" onchange="vendaDataAlterada()">
       </div>
       <div class="form-group">
         <label style="display:flex;justify-content:space-between;align-items:center">
@@ -1944,7 +1968,7 @@
   </div>
 </div>
 
-<!-- ENVIO PADRONIZADO (v5.100.2): Texto ou Print + código Pix separado -->
+<!-- ENVIO PADRONIZADO (v5.100.7): Texto ou Print + código Pix separado -->
 <div class="modal-overlay" id="modal-envio-doc">
   <div class="modal" style="max-width:420px">
     <div class="modal-header"><h3 id="envio-titulo">Enviar ao cliente</h3><button class="modal-close" onclick="closeModal('modal-envio-doc')"><i data-lucide="x" class="ic"></i></button></div>
@@ -2613,6 +2637,7 @@
       <p style="font-size:13px;color:var(--muted);margin-bottom:16px">Defina o percentual de desconto que será aplicado aos itens na Nova Venda. O desconto dos canais (Varejo, Atacado e Revendedor) continua independente.</p>
       <div class="form-group"><label>Pagamento à vista (%)</label><input class="form-control" type="number" id="cond-pag-avista" min="0" max="100" step="0.1" inputmode="decimal"></div>
       <div class="form-group"><label>Pagamento fiado (%)</label><input class="form-control" type="number" id="cond-pag-fiado" min="0" max="100" step="0.1" inputmode="decimal"></div>
+      <div class="form-group"><label>Desconto à vista vale até (opcional)</label><input class="form-control" type="date" id="cond-pag-avista-ate"><small style="color:var(--muted)">Em branco = sem prazo. Depois da data, vendas novas não recebem o desconto à vista (o desconto extra continua disponível).</small></div>
       <div class="modal-footer">
         <button class="btn btn-outline" onclick="closeModal('modal-condicoes-pagamento')">Cancelar</button>
         <button class="btn btn-primary" onclick="salvarCondicoesPagamento()">Salvar condições</button>
@@ -2643,6 +2668,7 @@
         <div class="form-group"><label>Brindes por faixa</label><input class="form-control" type="number" min="1" step="1" id="dq-brindeQtd"></div>
         <p style="font-size:12px;color:var(--muted);margin:0">Na Nova Venda, toque no card 🎁 Brinde e depois no produto que será o brinde. Se passar do direito, o app só avisa.</p>
       </div>
+      <div class="form-group" style="margin-top:6px"><label>Descontos por quantidade valem até (opcional)</label><input class="form-control" type="date" id="dq-ate"><small style="color:var(--muted)">Em branco = sem prazo. Vale para o desconto por produto e o geral da compra. O brinde não é afetado.</small></div>
       <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('modal-descontos-quantidade')">Cancelar</button><button class="btn btn-primary" onclick="salvarDescontosQuantidade()">Salvar promoções</button></div>
     </div>
   </div>
@@ -2720,39 +2746,39 @@
 })();
 </script>
 
-<script src="00a-config.js?v=5.100.2"></script>
-<script src="00-core.js?v=5.100.2"></script>
-<script src="lib-qrcode.js?v=5.100.2"></script>
-<script src="01-ui-nav.js?v=5.100.2"></script>
-<script src="02-dashboard.js?v=5.100.2"></script>
-<script src="02b-calendario.js?v=5.100.2"></script>
-<script src="03-clientes.js?v=5.100.2"></script>
-<script src="04-vendas.js?v=5.100.2"></script>
-<script src="04b-pix-extrato.js?v=5.100.2"></script>
-<script src="04c-cobranca-valor.js?v=5.100.2"></script>
-<script src="04d-enviar-doc.js?v=5.100.2"></script>
-<script src="11b-meu-dia.js?v=5.100.2"></script>
-<script src="11c-promessa-reneg.js?v=5.100.2"></script>
-<script src="11d-aprovar-lote.js?v=5.100.2"></script>
-<script src="05-producao.js?v=5.100.2"></script>
-<script src="06-estoque.js?v=5.100.2"></script>
-<script src="07-precificacao.js?v=5.100.2"></script>
-<script src="08-compras-fornecedores.js?v=5.100.2"></script>
-<script src="09-financeiro-relatorios.js?v=5.100.2"></script>
-<script src="10-fab-inline.js?v=5.100.2"></script>
-<script src="10b-planejamento.js?v=5.100.2"></script>
-<script src="13-crm.js?v=5.100.2"></script>
-<script src="14-relacionamento.js?v=5.100.2"></script>
-<script src="15-cliente360.js?v=5.100.2"></script>
-<script src="16-automacoes.js?v=5.100.2"></script>
-<script src="17-banco.js?v=5.100.2"></script>
-<script src="18-credito.js?v=5.100.2"></script>
-<script src="19-conectores.js?v=5.100.2"></script>
-<script src="20-cartoes.js?v=5.100.2"></script>
-<script src="12-drive-backup.js?v=5.100.2"></script>
-<script src="11-app-init.js?v=5.100.2"></script>
-<script src="21-gemini-ia.js?v=5.100.2"></script>
-<script src="22-operacao-foco.js?v=5.100.2"></script>
+<script src="00a-config.js?v=5.100.9"></script>
+<script src="00-core.js?v=5.100.9"></script>
+<script src="lib-qrcode.js?v=5.100.9"></script>
+<script src="01-ui-nav.js?v=5.100.9"></script>
+<script src="02-dashboard.js?v=5.100.9"></script>
+<script src="02b-calendario.js?v=5.100.9"></script>
+<script src="03-clientes.js?v=5.100.9"></script>
+<script src="04-vendas.js?v=5.100.9"></script>
+<script src="04b-pix-extrato.js?v=5.100.9"></script>
+<script src="04c-cobranca-valor.js?v=5.100.9"></script>
+<script src="04d-enviar-doc.js?v=5.100.9"></script>
+<script src="11b-meu-dia.js?v=5.100.9"></script>
+<script src="11c-promessa-reneg.js?v=5.100.9"></script>
+<script src="11d-aprovar-lote.js?v=5.100.9"></script>
+<script src="05-producao.js?v=5.100.9"></script>
+<script src="06-estoque.js?v=5.100.9"></script>
+<script src="07-precificacao.js?v=5.100.9"></script>
+<script src="08-compras-fornecedores.js?v=5.100.9"></script>
+<script src="09-financeiro-relatorios.js?v=5.100.9"></script>
+<script src="10-fab-inline.js?v=5.100.9"></script>
+<script src="10b-planejamento.js?v=5.100.9"></script>
+<script src="13-crm.js?v=5.100.9"></script>
+<script src="14-relacionamento.js?v=5.100.9"></script>
+<script src="15-cliente360.js?v=5.100.9"></script>
+<script src="16-automacoes.js?v=5.100.9"></script>
+<script src="17-banco.js?v=5.100.9"></script>
+<script src="18-credito.js?v=5.100.9"></script>
+<script src="19-conectores.js?v=5.100.9"></script>
+<script src="20-cartoes.js?v=5.100.9"></script>
+<script src="12-drive-backup.js?v=5.100.9"></script>
+<script src="11-app-init.js?v=5.100.9"></script>
+<script src="21-gemini-ia.js?v=5.100.9"></script>
+<script src="22-operacao-foco.js?v=5.100.9"></script>
 
 <!-- MODAL NOVO PRODUTO -->
 <div class="modal-overlay" id="modal-novo-produto">

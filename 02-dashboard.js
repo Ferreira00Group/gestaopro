@@ -57,7 +57,78 @@ function abrirNovoGasto(){
   toggleCategoriaLanc();
 }
 
+// v5.100.9 — previsão dos próximos 7 dias (só leitura, sem estimativas): entradas = parcelas/fiado que vencem no dia;
+// saídas = contas a pagar que vencem + despesas lançadas com data futura. Atrasados ficam à parte (não têm dia certo).
+function dashPrevisao7(){
+  const el=document.getElementById('dash-previsao7'); if(!el) return;
+  const hoje=today(), dias=[];
+  for(let i=0;i<7;i++){ const d=new Date(); d.setDate(d.getDate()+i); dias.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')); }
+  const ent={}, sai={}; dias.forEach(d=>{ent[d]=0;sai[d]=0;});
+  let atrasado=0;
+  getUnidadesFiadoFlat().filter(u=>u.vencimento&&u.status!=='pago'&&u.valorRestante>0.009).forEach(u=>{
+    if(u.vencimento<hoje) atrasado+=u.valorRestante; else if(u.vencimento in ent) ent[u.vencimento]+=u.valorRestante;
+  });
+  getUnidadesPagarFlat().filter(u=>u.vencimento&&u.status!=='pago'&&u.valorRestante>0.009&&u.vencimento>=hoje&&(u.vencimento in sai)).forEach(u=>{ sai[u.vencimento]+=u.valorRestante; });
+  (state.financeiro||[]).forEach(f=>{
+    if(!f.data||f.data<=hoje||!(f.data in sai)) return;            // hoje já está realizado no caixa
+    if(f.tipo==='saida') sai[f.data]+=f.valor||0; else if(f.tipo==='entrada') ent[f.data]+=f.valor||0;
+  });
+  const totE=dias.reduce((s,d)=>s+ent[d],0), totS=dias.reduce((s,d)=>s+sai[d],0);
+  if(totE<0.01&&totS<0.01&&atrasado<0.01){ el.innerHTML=''; return; }
+  const max=Math.max(1,...dias.map(d=>Math.max(ent[d],sai[d])));
+  const sem=['dom','seg','ter','qua','qui','sex','sáb'];
+  const col=d=>{
+    const dt=new Date(d+'T12:00:00'), eh=Math.round(ent[d]/max*44), sh=Math.round(sai[d]/max*44);
+    return `<div style="flex:1;min-width:0;text-align:center;font-size:10.5px">
+      <div style="height:48px;display:flex;align-items:flex-end;justify-content:center;gap:3px">
+        <div title="Entradas ${fmt(ent[d])}" style="width:42%;height:${ent[d]>0?Math.max(3,eh):0}px;background:var(--green);border-radius:3px 3px 0 0"></div>
+        <div title="Saídas ${fmt(sai[d])}" style="width:42%;height:${sai[d]>0?Math.max(3,sh):0}px;background:var(--red);border-radius:3px 3px 0 0"></div>
+      </div>
+      <div style="margin-top:4px;color:var(--muted)">${d===hoje?'hoje':sem[dt.getDay()]}<br>${fmtDate(d).slice(0,5)}</div>
+      <div style="color:var(--green)">${ent[d]>0?fmt(ent[d]):'·'}</div><div style="color:var(--red)">${sai[d]>0?fmt(sai[d]):'·'}</div></div>`;
+  };
+  const saldo=totE-totS;
+  el.innerHTML=`<div class="dash-section-title"><i data-lucide="chart-no-axes-column" class="ic"></i>Previsão dos próximos 7 dias</div>
+    <div class="card" style="padding:12px;margin-bottom:12px">
+      <div style="display:flex;gap:6px">${dias.map(col).join('')}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:12.5px">
+        <span>A receber: <strong style="color:var(--green)">${fmt(totE)}</strong></span>
+        <span>A pagar: <strong style="color:var(--red)">${fmt(totS)}</strong></span>
+        <span>Saldo da semana: <strong style="color:${saldo>=0?'var(--green)':'var(--red)'}">${fmt(saldo)}</strong></span>
+        ${atrasado>0.009?`<span style="color:var(--muted)">Atrasado (sem dia certo): <strong>${fmt(atrasado)}</strong></span>`:''}
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:11px;color:var(--muted)">
+        <span>Só o que tem vencimento marcado — não é estimativa de pagamento.</span>
+        <button type="button" class="btn btn-outline btn-sm" onclick="dashAbrirFluxo()">Ver Fluxo de Caixa</button>
+      </div>
+    </div>`;
+  if(window.lucide&&lucide.createIcons) lucide.createIcons();
+}
+function dashAbrirFluxo(){
+  goto('relatorio');
+  setTimeout(()=>{ const b=document.querySelector('#page-relatorio .tab[onclick*="\'fluxo\'"]'); showRelTab('fluxo',b); },0);
+}
+// v5.100.8 — aviso de desconto perto de vencer (≤7 dias) ou já encerrado nos últimos 7 dias
+function dashAvisoDescontos(){
+  const el=document.getElementById('dash-aviso-desconto'); if(!el) return;
+  const hoje=today(), msgs=[];
+  const chk=(nome,ate)=>{
+    if(!ate) return;
+    const n=diasEntre(hoje,ate);
+    if(n>=0&&n<=7) msgs.push(`${nome} vale até ${fmtDate(ate).slice(0,5)}${n===0?' (hoje)':' (faltam '+n+'d)'}`);
+    else if(n<0&&n>=-7) msgs.push(`${nome} encerrou em ${fmtDate(ate).slice(0,5)}`);
+  };
+  chk('Desconto à vista',(state.condicoesPagamento||{}).avistaAte);
+  chk('Descontos por quantidade',(state.descontosQuantidade||{}).ate);
+  if(!msgs.length){ el.style.display='none'; el.innerHTML=''; return; }
+  el.style.display='';
+  el.innerHTML='<div style="margin:0 0 10px;padding:10px 12px;border:1px solid var(--gold);border-radius:10px;font-size:13px"><i data-lucide="tag" class="ic"></i> <strong>Descontos:</strong> '+msgs.map(escapeHtml).join(' · ')+'</div>';
+  if(window.lucide&&lucide.createIcons) lucide.createIcons();
+}
 function renderDashboard(){
+  try{ if(typeof visitaMensalGarantir==='function') visitaMensalGarantir(); }catch(e){ console.warn('[visita mensal]',e); }
+  try{ dashAvisoDescontos(); }catch(e){ console.warn('[aviso desconto]',e); }
+  try{ dashPrevisao7(); }catch(e){ console.warn('[previsao 7d]',e); }
   const hoje=today();
   const mesAtual=hoje.slice(0,7);
 

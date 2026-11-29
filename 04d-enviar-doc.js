@@ -152,7 +152,7 @@ async function docGerarImagem(doc){
 function envioDocTexto(opts){
   const c = opts.clienteId != null ? getCliente(opts.clienteId) : null;
   if(c) enviarWhatsOuCopiar(c, opts.texto);
-  else window.open('https://wa.me/?text=' + encodeURIComponent(opts.texto), '_blank');
+  else abrirWhatsApp('', opts.texto);
 }
 async function envioDocImagem(opts){
   const doc = typeof opts.doc === 'function' ? opts.doc() : opts.doc;
@@ -172,12 +172,26 @@ async function envioDocImagem(opts){
   showToast('Print salvo — anexe no WhatsApp','green');
   return true;
 }
+// v5.100.7 — histórico de contatos: cada documento enviado pela folha "Enviar como" fica no cliente (últimos 60)
+function contatoRegistrar(opts, modo){
+  try{
+    if(!opts || opts.clienteId == null) return;
+    const c = getCliente(opts.clienteId); if(!c) return;
+    if(!Array.isArray(c.contatos)) c.contatos = [];
+    const d = new Date();
+    c.contatos.push({data: today(), hora: String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'),
+      tipo: opts.titulo || 'Mensagem', modo: modo === 'print' ? 'print' : 'texto', ...(opts.valor>0 ? {valor: Math.round(opts.valor*100)/100} : {})});
+    if(c.contatos.length > 60) c.contatos = c.contatos.slice(-60);
+    marcarAlterado();
+  }catch(e){ console.warn('[contatos]', e); }
+}
 async function envioDocEnviar(opts, modo){
   _envioOpts = opts;
   let ok = true;
   if(modo === 'print') ok = await envioDocImagem(opts);
   else envioDocTexto(opts);
   if(ok === false) return;
+  contatoRegistrar(opts, modo);
   if(opts.aoEnviar) opts.aoEnviar(modo);
   const el = document.getElementById('modal-envio-doc');
   const querPix = opts.pix && (modo === 'print' || !opts.pixSoNoPrint);
