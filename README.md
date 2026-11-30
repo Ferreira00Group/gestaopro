@@ -1,4 +1,16 @@
-# GestãoPRO v5.100.9
+# GestãoPRO v5.100.10
+
+## Versão 5.100.10 — Meu dia ligado ao calendário + Funil de Cobrança
+
+- **Meu dia por data:** setas para trocar o dia. A lista é tudo que está **agendado** naquela data (visitas, cobranças e promessas do calendário), mesmo sem dívida.
+- **Incluir / Tirar / Adiar:** botão "+ Incluir" no topo, e "Adiar" e "Tirar do dia" em cada card. Tudo grava em `state.agenda`, a mesma agenda do calendário.
+- **Vencidos e entregas não agendados:** bloco recolhido com "Incluir" por cliente e "Incluir todos".
+- **Funil de Cobrança** (CRM → aba Cobrança): A cobrar → Prometeu pagar → Não encontrei → Renegociado → Resolvido (`state.funilCobranca`, módulo `23-funil-cobranca.js`).
+  - Prometeu pagar usa a promessa de pagamento já existente; Não encontrei agenda nova tentativa no calendário/Meu dia.
+  - Renegociar move o card para Renegociado; quitar a dívida move para Resolvido sozinho.
+  - Cada tentativa fica em `cliente.contatos` (aparece na ficha do cliente).
+  - "Colocar todos os vencidos" põe os clientes com parcela vencida no funil de uma vez (sem agendar nada).
+  - Botão "Resultado" no Meu dia e botão "Funil" na lista de clientes.
 
 ## Versão 5.100.9 — Previsão dos próximos 7 dias no Dashboard
 

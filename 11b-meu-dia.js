@@ -7,7 +7,9 @@
 // "Em preparação" para sempre. Por isso só entram pedidos dos últimos N dias.
 const MEUDIA_DIAS_ENTREGA = 30;
 let meuDiaRota = ''; // '' = todas as rotas | 'none' = sem rota | id da rota
-let meuDiaDia = '';  // v5.100.4: 'AAAA-MM-DD' = só quem está agendado nesse dia (vem do calendário do Início)
+let meuDiaDia = '';  // v5.100.10: data exibida ('AAAA-MM-DD'); '' = hoje. A lista é o que está AGENDADO nessa data (calendário)
+let meuDiaNaoAberto = false; // bloco "Vencidos e entregas não agendados" aberto?
+function meuDiaData(){ return meuDiaDia || today(); }
 
 function meuDiaDataLimite(hoje, dias){
   const [y,m,d] = String(hoje).split('-').map(Number);
@@ -118,12 +120,94 @@ function ordenarRotaCurta(inicio, pts){
   final.forEach((p,i)=>{ if(i>0||inicio) km+=geoKm(prev,p); prev=p; });
   return {ordem:final,km};
 }
-function meuDiaParadasFiltradas(){
-  let todas = getParadasDoDia();
-  if(meuDiaRota==='none') todas = todas.filter(p=>!p.rotaId);
-  else if(meuDiaRota) todas = todas.filter(p=>String(p.rotaId||'')===String(meuDiaRota));
-  if(meuDiaDia && typeof calClientesDoDia==='function'){ const ids = calClientesDoDia(meuDiaDia); todas = todas.filter(p=>ids.has(String(p.id))); }
-  return todas;
+// v5.100.10 — Meu dia = tudo que está AGENDADO na data (visitas, cobranças e promessas do calendário).
+// Quem tem dívida vencida/entrega pendente mas NÃO está agendado fica no bloco "não agendados" (para incluir no dia).
+function meuDiaMontar(){
+  const d = meuDiaData(), hoje = today();
+  const base = getParadasDoDia();
+  const porId = new Map(base.map(p=>[String(p.id), p]));
+  const itens = calItensDoDia(calAgregar(), d, hoje);
+  const porCli = {};
+  itens.forEach(i=>{ (porCli[i.clienteId] = porCli[i.clienteId] || []).push(i); });
+  const filtraRota = p => meuDiaRota==='none' ? !p.rotaId : (!meuDiaRota || String(p.rotaId||'')===String(meuDiaRota));
+  const agendadas = Object.keys(porCli).map(cid=>{
+    const c = state.clientes.find(x=>x.id==cid); if(!c) return null;
+    const b = porId.get(String(cid));
+    const p = b ? {...b} : {id:c.id, c, rotaId:c.rotaId||null, entregas:[], vencido:0, venc:null, enc:0, us:[], dias:0, saldo:getSaldoCliente(c.id)};
+    p.agItens = porCli[cid];
+    return p;
+  }).filter(Boolean).filter(filtraRota);
+  const idsAg = new Set(Object.keys(porCli).map(String));
+  const nao = d<hoje ? [] : base.filter(p=>!idsAg.has(String(p.id)) && estaAtivo(p.c) && filtraRota(p)).sort((a,b)=>(b.dias-a.dias)||(b.vencido-a.vencido));
+  return {agendadas, nao, d};
+}
+function meuDiaParadasFiltradas(){ return meuDiaMontar().agendadas; }
+
+// ---- navegação por data, incluir / tirar / adiar ----
+function meuDiaMudarDia(n){ meuDiaDia = calAddDias(meuDiaData(), n); meuDiaOtim = null; renderMeuDia(); }
+function meuDiaIrHoje(){ meuDiaDia = ''; meuDiaOtim = null; renderMeuDia(); }
+function meuDiaIncluirAbrir(){
+  calAbrirModal(null);
+  document.getElementById('cal-m-data').value = meuDiaData();
+}
+function meuDiaIncluir(clienteId){
+  const p = getParadasDoDia().find(x=>x.id==clienteId);
+  const tipo = (p && p.vencido>0.009) ? 'cobranca' : 'visita';
+  calAg().push({id:calNovoId(), clienteId:Number(clienteId), data:meuDiaData(), tipo, status:'agendado', obs:'', criadoEm:today()});
+  calSalvarLocal(); calRenderTudo(true);
+  showToast('Incluído em '+fmtDate(meuDiaData()),'green');
+}
+function meuDiaIncluirTodos(){
+  const M = meuDiaMontar(), d = M.d;
+  if(!M.nao.length) return;
+  confirmarAcao('Incluir '+M.nao.length+' cliente'+(M.nao.length>1?'s':'')+' em '+fmtDate(d)+'?', ()=>{
+    M.nao.forEach(p=>calAg().push({id:calNovoId(), clienteId:Number(p.id), data:d, tipo:(p.vencido>0.009?'cobranca':'visita'), status:'agendado', obs:'', criadoEm:today()}));
+    calSalvarLocal(); meuDiaNaoAberto = false; calRenderTudo(true);
+    showToast(M.nao.length+' cliente(s) incluído(s)','green');
+  });
+}
+function meuDiaTirar(agId){
+  const a = calAg().find(x=>x.id==agId); if(!a) return;
+  const c = state.clientes.find(x=>x.id==a.clienteId);
+  confirmarAcao('Tirar '+(c?c.nome:'este cliente')+' do dia '+fmtDate(a.data)+'? O agendamento é removido do calendário.', ()=>{
+    if(typeof fcAoRemoverAgenda==='function') fcAoRemoverAgenda(a);
+    state.agenda = calAg().filter(x=>x.id!=agId);
+    calSalvarLocal(); calRenderTudo(true);
+    showToast('Tirado do dia');
+  });
+}
+function meuDiaAdiar(agId){
+  const a = calAg().find(x=>x.id==agId); if(!a) return;
+  const c = state.clientes.find(x=>x.id==a.clienteId);
+  const base = a.data < today() ? today() : a.data;
+  fcPedirData({titulo:'Adiar', info:(c?c.nome:'')+' · hoje está em '+fmtDate(a.data), label:'Passar para o dia', padrao:calAddDias(base,1), atalhos:[1,2,7], obs:false,
+    aoOk:(data)=>{
+      a.data = data; a.status = 'agendado'; a.adiadoEm = today();
+      if(typeof fcAoAdiar==='function') fcAoAdiar(a);
+      calSalvarLocal(); calRenderTudo(true);
+      showToast('Adiado para '+fmtDate(data),'green');
+    }});
+}
+function meuDiaNaoAgHtml(lista){
+  if(!lista.length) return '';
+  const linhas = lista.map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px dashed var(--border)">
+      <div style="min-width:0"><div style="font-weight:600;font-size:13.5px"><span class="nome-cartao-link" onclick="abrirCartaoCliente(${p.id})">${escapeHtml(p.c.nome)}</span></div>
+      <div style="font-size:12px;color:var(--muted)">${p.vencido>0.009?'💰 '+fmt(p.vencido)+(p.dias>0?' · '+p.dias+'d':' · hoje'):''}${p.entregas.length?' 📦 '+p.entregas.length+' entrega'+(p.entregas.length>1?'s':''):''}</div></div>
+      <button class="btn btn-outline btn-sm" onclick="meuDiaIncluir(${p.id})">+ Incluir</button></div>`).join('');
+  return `<details ${meuDiaNaoAberto?'open':''} ontoggle="meuDiaNaoAberto=this.open" style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin:14px 0">
+    <summary style="cursor:pointer;font-weight:700;font-size:14px">Vencidos e entregas não agendados <span style="color:var(--muted);font-weight:500">(${lista.length})</span></summary>
+    <div style="margin:10px 0 4px"><button class="btn btn-primary btn-sm" onclick="meuDiaIncluirTodos()">Incluir todos (${lista.length})</button></div>
+    ${linhas}</details>`;
+}
+function meuDiaNavHtml(){
+  const d = meuDiaData(), hoje = today();
+  const dow = CAL_DOW_LONGO[calDow(d)];
+  return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+    <button class="btn btn-outline btn-sm" onclick="meuDiaMudarDia(-1)" aria-label="Dia anterior">‹</button>
+    <strong style="font-size:14px">${d===hoje?'Hoje · ':''}${dow} ${fmtDate(d)}</strong>
+    <button class="btn btn-outline btn-sm" onclick="meuDiaMudarDia(1)" aria-label="Próximo dia">›</button>
+    ${d!==hoje?'<button class="btn btn-outline btn-sm" onclick="meuDiaIrHoje()">Hoje</button>':''}
+    <button class="btn btn-primary btn-sm" style="margin-left:auto" onclick="meuDiaIncluirAbrir()">+ Incluir</button></div>`;
 }
 function meuDiaOtimizar(){
   const todas = meuDiaParadasFiltradas();
@@ -247,6 +331,14 @@ function meuDiaParadaHtml(p, n){
     : `<span class="badge badge-red">⚠️ Promessa quebrada ${fmtDate(prom.data)}</span>`);
   if(!estaAtivo(p.c)) selos.push('<span class="badge badge-gray">Arquivado</span>');
   if(uc.hoje) selos.push('<span class="badge badge-green">Cobrado hoje</span>');
+  (p.agItens||[]).forEach(i=>{
+    const tp = i.auto ? '🤝 Promessa' : (i.tipo==='cobranca' ? '📅 Cobrança agendada' : '📅 Visita agendada');
+    selos.push(`<span class="badge badge-gray">${tp}</span>`);
+    if(i.st==='feito') selos.push('<span class="badge badge-green">✔ Feito</span>');
+    else if(i.st==='faltou') selos.push('<span class="badge badge-red">Faltou</span>');
+    else if(i.st==='pendente') selos.push('<span class="badge badge-yellow">Não feito</span>');
+  });
+  if(typeof fcBadge==='function'){ const fb = fcBadge(p.id); if(fb) selos.push(fb); }
   if(!p.c.end) selos.push('<span class="badge badge-gray">⚠️ sem endereço</span>');
   if(meuDiaOtim && !clienteTemPin(p.c)) selos.push('<span class="badge badge-gray">📍 sem localização</span>');
   const tel = (p.c.tel||'').trim();
@@ -270,7 +362,12 @@ function meuDiaParadaHtml(p, n){
       ${p.saldo>0.009?`<button class="btn btn-green btn-sm" onclick="abrirPagamento(${p.id})"><i data-lucide="banknote" class="ic"></i> Receber</button>`:''}
       ${tel&&p.saldo>0.009?`<button class="btn btn-whatsapp btn-sm" onclick="meuDiaCobrar(${p.id})"><i data-lucide="message-circle" class="ic"></i> Cobrar</button>`:''}
       ${(clienteTemPin(p.c)||p.c.locLink||p.c.end)?`<button class="btn btn-outline btn-sm" onclick="meuDiaIrAte(${p.id})">🧭 Ir até lá</button>`:''}
+      ${(p.agItens&&p.saldo>0.009&&typeof fcResultadoAbrir==='function')?`<button class="btn btn-outline btn-sm" onclick="fcResultadoAbrir(${p.id})">📝 Resultado</button>`:''}
     </div>
+    ${(p.agItens||[]).filter(i=>i.ag).map(i=>`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)">
+      <span style="font-size:12px;color:var(--muted);flex:1;min-width:120px">${i.tipo==='cobranca'?'Cobrança':'Visita'}${i.obs?' · '+escapeHtml(i.obs):''}</span>
+      <button class="btn btn-outline btn-sm" onclick="meuDiaAdiar(${i.ag.id})">Adiar</button>
+      <button class="btn btn-outline btn-sm" onclick="meuDiaTirar(${i.ag.id})">Tirar do dia</button></div>`).join('')}
   </div>`;
 }
 
@@ -279,7 +376,8 @@ function renderMeuDia(){
   if(!el) return;
   const hoje = today();
   const dt = document.getElementById('meudia-data');
-  if(dt) dt.textContent = fmtDate(hoje);
+  if(dt) dt.textContent = fmtDate(meuDiaData());
+  if(typeof fcSincronizar==='function'){ try{ fcSincronizar(); }catch(e){ console.warn('[funil]',e); } }
 
   // seletor de rota (mantém a escolha mesmo se a rota foi excluída)
   const selEl = document.getElementById('meudia-rota');
@@ -293,21 +391,20 @@ function renderMeuDia(){
 
   meuDiaPartidaBox();
   const chipDia = document.getElementById('meudia-filtro-dia');
-  if(chipDia) chipDia.innerHTML = meuDiaDia ? filtroAtivoHtml('Agendados em '+fmtDate(meuDiaDia),'meuDiaDiaLimpar()') : '';
-  const todas = meuDiaParadasFiltradas();
+  if(chipDia) chipDia.innerHTML = meuDiaNavHtml();
+  const M = meuDiaMontar();
+  const todas = M.agendadas;
+  const naoHtml = meuDiaNaoAgHtml(M.nao);
 
   // v5.47: follow-ups do CRM (próximas ações, atividades vencidas, negócios sem próxima ação)
   const crm = (typeof crmMeuDiaHtml==='function') ? crmMeuDiaHtml() : {qtd:0, html:''};
 
   const totEntregas = todas.reduce((s,p)=>s+p.entregas.length,0);
   const totCobrar = round2(todas.reduce((s,p)=>s+p.vencido,0));
-  const resumo = `<div style="font-size:13px;margin-bottom:12px"><strong>${todas.length}</strong> parada(s) · <strong>${totEntregas}</strong> entrega(s) · a cobrar <strong style="color:var(--red)">${fmt(totCobrar)}</strong></div>`;
+  const resumo = `<div style="font-size:13px;margin-bottom:12px"><strong>${todas.length}</strong> agendado(s) · <strong>${totEntregas}</strong> entrega(s) · a cobrar <strong style="color:var(--red)">${fmt(totCobrar)}</strong></div>`;
 
   if(todas.length===0){
-    el.innerHTML = crm.html + (crm.qtd
-      ? `<p style="color:var(--muted);margin-top:14px;font-size:13px">Sem entregas pendentes nem fiado vencido${meuDiaRota?' nesta rota':''}.</p>`
-      : `<div style="text-align:center;padding:60px 20px"><h3 style="color:var(--green)">Nada para hoje${meuDiaRota?' nesta rota':''}</h3>
-      <p style="color:var(--muted);margin-top:8px">Sem entregas pendentes (últimos ${MEUDIA_DIAS_ENTREGA} dias), fiado vencido nem follow-ups do CRM.</p></div>`);
+    el.innerHTML = crm.html + `<p style="color:var(--muted);margin:14px 0;font-size:13px">Ninguém agendado para ${fmtDate(M.d)}${meuDiaRota?' nesta rota':''}. Use <strong>+ Incluir</strong>${M.nao.length?' ou escolha abaixo':''}.</p>` + naoHtml;
     if(typeof lucide!=='undefined') lucide.createIcons();
     return;
   }
@@ -325,7 +422,8 @@ function renderMeuDia(){
     </div>`;
     el.innerHTML = crm.html + resumo + painel
       + ord.map((p,i)=>meuDiaParadaHtml(p,i+1)).join('')
-      + (sem.length?`<h3 style="margin:14px 0 8px;font-size:14px">Sem localização <span style="color:var(--muted);font-weight:500">(${sem.length})</span></h3>`+sem.map((p,i)=>meuDiaParadaHtml(p,ord.length+i+1)).join(''):'');
+      + (sem.length?`<h3 style="margin:14px 0 8px;font-size:14px">Sem localização <span style="color:var(--muted);font-weight:500">(${sem.length})</span></h3>`+sem.map((p,i)=>meuDiaParadaHtml(p,ord.length+i+1)).join(''):'')
+      + naoHtml;
     if(typeof lucide!=='undefined') lucide.createIcons();
     return;
   }
@@ -341,6 +439,6 @@ function renderMeuDia(){
     return `<h3 style="margin:14px 0 8px;font-size:14px"><i data-lucide="map-pin" class="ic ic-sm"></i> ${escapeHtml(g.nome)} <span style="color:var(--muted);font-weight:500">(${itens.length})</span></h3>`
       + itens.map((p,i)=>meuDiaParadaHtml(p,i+1)).join('');
   }).join('');
-  el.innerHTML = crm.html + resumo + html;
+  el.innerHTML = crm.html + resumo + html + naoHtml;
   if(typeof lucide!=='undefined') lucide.createIcons();
 }

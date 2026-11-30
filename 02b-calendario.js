@@ -398,6 +398,7 @@ function calAdiar(id){
   a.data = calAddDias(base, 1);
   a.status = 'agendado';
   a.adiadoEm = today();
+  if(typeof fcAoAdiar==='function') fcAoAdiar(a);
   calSalvarLocal();
   calRenderTudo(true);
   showToast('Adiado para '+fmtDate(a.data));
@@ -487,6 +488,7 @@ function calSalvarModal(){
 function calRemoverModal(){
   const id = document.getElementById('cal-m-id').value; if(!id) return;
   if(!confirm('Remover este agendamento?')) return;
+  if(typeof fcAoRemoverAgenda==='function') fcAoRemoverAgenda(calAg().find(x=>x.id==id));
   state.agenda = calAg().filter(x=>x.id!=id);
   calSalvarLocal();
   closeModal('modal-agenda');
@@ -501,6 +503,9 @@ function calRenderTudo(forcar){
   calRenderCalendario(_calAgg);
   calAtualizarCards(_calAgg);
   calRenderAgendados(_calAgg);
+  // v5.100.10: o Meu dia lê a mesma agenda — se estiver aberto, acompanha
+  const pgMd = document.getElementById('page-meudia');
+  if(pgMd && pgMd.classList.contains('active') && typeof renderMeuDia==='function') renderMeuDia();
   if(window.lucide && typeof lucide.createIcons==='function') lucide.createIcons();
 }
 

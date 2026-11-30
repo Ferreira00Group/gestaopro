@@ -187,7 +187,7 @@ function crmTab(t){ state.crm_tab=t; renderCRM(); }
 function renderCRM(){
   crmGaranteEstado(); crmModais();
   if(typeof autoExecutar==='function'){ try{ autoExecutar(); }catch(e){ console.warn('[GestãoPRO] Automações:',e); } }
-  const abas=[['funil','Funil','kanban'],['clientes','Clientes','users'],['leads','Leads','user-plus'],['atividades','Atividades','calendar-check'],['painel','Painel','bar-chart-3'],['insights','Insights','lightbulb'],['automacoes','Automações','zap'],['modelos','Modelos','message-square-text']];
+  const abas=[['funil','Funil','kanban'],['cobranca','Cobrança','banknote'],['clientes','Clientes','users'],['leads','Leads','user-plus'],['atividades','Atividades','calendar-check'],['painel','Painel','bar-chart-3'],['insights','Insights','lightbulb'],['automacoes','Automações','zap'],['modelos','Modelos','message-square-text']];
   const pend=state.crmAtividades.filter(a=>!a.concluida&&a.data&&a.data<=today()).length;
   const nIns=(typeof insCalcular==='function')?insCalcular().length:0;
   const nFila=(typeof autoFilaHoje==='function')?autoFilaHoje().visiveis.length:0;
@@ -201,6 +201,7 @@ function renderCRM(){
   else if(state.crm_tab==='insights') el.innerHTML=(typeof crmHtmlInsights==='function')?crmHtmlInsights():'';
   else if(state.crm_tab==='automacoes') el.innerHTML=(typeof autoHtmlAba==='function')?autoHtmlAba():'';
   else if(state.crm_tab==='modelos') el.innerHTML=(typeof crmHtmlModelos==='function')?crmHtmlModelos():'';
+  else if(state.crm_tab==='cobranca') el.innerHTML=(typeof fcHtmlAba==='function')?fcHtmlAba():'';
   else el.innerHTML=crmHtmlFunil();
 }
 

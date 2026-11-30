@@ -296,6 +296,7 @@ function aplicarRenegociacao(d, obs){
   });
   const c = state.clientes.find(x=>x.id==d.clienteId);
   if(c) delete c.promessa; // a promessa antiga não vale mais
+  if(typeof fcAoRenegociar==='function') fcAoRenegociar(d.clienteId); // v5.100.10: card do funil de cobrança → "Renegociado"
   marcarAlterado();
   closeModal('modal-reneg');
   showToast('Dívida renegociada em '+d.n+'x de ~'+fmt(d.parcelas[0].valor),'green');

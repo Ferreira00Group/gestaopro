@@ -297,5 +297,5 @@ function c360ContatosHtml(c){
   if(lista.length){ const n=diasEntre(lista[0].data,today()); ultimo='Último contato: '+(n<=0?'hoje':'há '+n+' dia'+(n>1?'s':''))+' ('+escapeHtml(lista[0].tipo)+')'; }
   return `<div class="c360-secao">Contatos enviados</div>
     <div class="crm-card-sub" style="margin-bottom:6px">${ultimo}</div>
-    ${lista.slice(0,8).map(x=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:4px 0;border-top:1px dashed var(--border)"><span>${fmtDate(x.data)}${x.hora?' '+escapeHtml(x.hora):''} · ${escapeHtml(x.tipo)} <span style="color:var(--muted)">(${x.modo==='print'?'print':'texto'})</span></span><span>${x.valor?fmt(x.valor):''}</span></div>`).join('')}`;
+    ${lista.slice(0,8).map(x=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:4px 0;border-top:1px dashed var(--border)"><span>${fmtDate(x.data)}${x.hora?' '+escapeHtml(x.hora):''} · ${escapeHtml(x.tipo)} <span style="color:var(--muted)">(${x.modo==='print'?'print':(x.modo==='manual'?'anotado':'texto')})</span></span><span>${x.valor?fmt(x.valor):''}</span></div>`).join('')}`;
 }
