@@ -48,20 +48,14 @@ function creditoLimiteCliente(c,cfg){
   return {limite:cfg.limites[nivel],origem:'nivel',nivel};
 }
 
-// Cronograma de uma compra: parcelas de `parcelaValor`, a última leva o resto. Vencimento da 1ª = `primeiroVenc`
-// (se informado) ou data da venda + prazo; as seguintes de prazo em prazo. Trabalha em centavos.
+// Cronograma automático de uma compra fiado (v5.100.12): PARCELA ÚNICA do valor todo. Vencimento = `primeiroVenc`
+// (se informado) ou data da venda + prazo. Quem quer dividir marca "Parcelar" na venda: aí valem parcelas de
+// `parcelaValor` (padrão R$ 50) e o resto na última — ver vendaPlanoParcelas() em 04-vendas.js.
 function creditoParcelas(valor,dataVenda,primeiroVenc,cfg){
   cfg=cfg||creditoCfg();
-  const cents=Math.round((Number(valor)||0)*100), passo=Math.round(cfg.parcelaValor*100);
-  if(cents<=0||passo<=0) return [];
-  const primeiro=primeiroVenc||creditoAddDias(dataVenda||today(),cfg.parcelaDias);
-  const out=[]; let resto=cents, i=0;
-  while(resto>0){
-    const v=Math.min(passo,resto);
-    out.push({vencimento:creditoAddDias(primeiro,cfg.parcelaDias*i),valor:v/100});
-    resto-=v; i++;
-  }
-  return out;
+  const cents=Math.round((Number(valor)||0)*100);
+  if(cents<=0) return [];
+  return [{vencimento:primeiroVenc||creditoAddDias(dataVenda||today(),cfg.parcelaDias),valor:cents/100}];
 }
 
 // Situação do cliente HOJE: parcelas em aberto (inclui parcial), vencidas (venceu antes de hoje) e saldo.

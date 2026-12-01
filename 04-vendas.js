@@ -761,19 +761,37 @@ function calcJurosAto(base){
   const val=Math.max(0,parseFloat(document.getElementById('venda-juros-valor')?.value)||0);
   return parseFloat((tipo==='pct'?base*val/100:val).toFixed(2));
 }
+// v5.100.12 — "Parcelar": parcelas cheias do valor configurado em Regras de crédito (padrão R$ 50) e o resto na última
+// (R$ 54 = 50 + 4). Compra até o valor da parcela = 1 parcela (não precisa parcelar). Acima de 24 parcelas, o passo
+// sobe para caber em 24. Sem marcar "Parcelar", a compra fiado é parcela única.
+function vendaPlanoParcelas(totalComJuros,passoReais){
+  const cents=Math.round((Number(totalComJuros)||0)*100); if(cents<=0) return [];
+  let passo=Math.round((Number(passoReais)||(typeof creditoCfg==='function'?creditoCfg().parcelaValor:50)||50)*100);
+  if(passo<=0) passo=5000;
+  if(Math.ceil(cents/passo)>24) passo=Math.ceil(cents/24);
+  const out=[]; let resto=cents;
+  while(resto>0){ const v=Math.min(passo,resto); out.push(v/100); resto-=v; }
+  return out;
+}
+// Redistribui o novo total numa venda parcelada já existente, mantendo o padrão (parcelas cheias + resto) quando ela o tinha
+function vendaRedistribuirParcelas(parcelas,total){
+  const n=parcelas.length, cheia=parcelas[0].valor;
+  const padrao=n>=2 && parcelas.slice(0,-1).every(p=>Math.abs(p.valor-cheia)<0.005) && parcelas[n-1].valor<=cheia+0.005;
+  if(!padrao){
+    const vp=parseFloat((total/n).toFixed(2));
+    return parcelas.map((p,i)=>({vencimento:p.vencimento,valor:i===n-1?parseFloat((total-(vp*(n-1))).toFixed(2)):vp}));
+  }
+  const plano=vendaPlanoParcelas(total,cheia);
+  return plano.map((val,i)=>{
+    let venc=(parcelas[i]||{}).vencimento;
+    if(!venc){ const d=new Date(parcelas[n-1].vencimento+'T00:00:00'); d.setMonth(d.getMonth()+(i-(n-1))); venc=d.toISOString().slice(0,10); }
+    return {vencimento:venc,valor:val};
+  });
+}
 function atualizarResumoParcelas(){
   const wrap=document.getElementById('venda-parcelas-wrap');
-  const el=document.getElementById('venda-parcelas-resumo');
-  if(!wrap||!el||wrap.style.display==='none') return;
-  const n=Math.min(24,Math.max(2,parseInt(document.getElementById('venda-num-parcelas').value)||2));
-  const base=calcTotalVendaGeralSemRecursao();
-  const juros=calcJurosAto(base);
-  const total=parseFloat((base+juros).toFixed(2));
-  const parcela=parseFloat((total/n).toFixed(2));
-  el.innerHTML=`<div class="lin"><span>Valor original</span><span>${fmt(base)}</span></div>
-    <div class="lin"><span>Juros no ato</span><span>${juros>0?'+':''}${fmt(juros)}</span></div>
-    <div class="lin tot"><span>Total a receber</span><span>${fmt(total)}</span></div>
-    <div style="margin-top:4px;font-size:12px;color:var(--muted)">${n} parcelas de ${fmt(parcela)} · somado ao total na hora da venda. Use condições permitidas pela lei.</div>`;
+  if(!wrap||wrap.style.display==='none') return;
+  gerarParcelasVenda();
 }
 function popularCanalVenda(){
   const sel=document.getElementById('venda-canal');
@@ -1009,24 +1027,35 @@ function toggleParcelasVenda(){
   if(typeof atualizarPainelCredito==='function') atualizarPainelCredito();
 }
 function gerarParcelasVenda(){
-  const n = parseInt(document.getElementById('venda-num-parcelas').value) || 2;
+  const baseVenda = calcTotalVendaGeralSemRecursao();
+  const juros = calcJurosAto(baseVenda);
+  const total = parseFloat((baseVenda+juros).toFixed(2));
+  const plano = vendaPlanoParcelas(total);
+  const n = plano.length;
   const baseDate = document.getElementById('venda-vencimento').value || today();
   const el = document.getElementById('venda-parcelas-lista');
-  if(n < 2 || n > 24){el.innerHTML='<p style="color:var(--red);font-size:12px">Entre 2 e 24 parcelas</p>';atualizarResumoParcelas();return;}
-  // gera datas mensais a partir da data de vencimento
+  const numEl = document.getElementById('venda-num-parcelas');
+  if(numEl) numEl.value = n||'';
+  // mantém as datas que a pessoa já ajustou; as demais saem mensais a partir do vencimento
+  const antes = [];
+  for(let i=0;i<24;i++){ const x=document.getElementById(`parcela-data-${i}`); if(x&&x.value) antes[i]=x.value; }
   const linhas = [];
   for(let i=0;i<n;i++){
     const d = new Date(baseDate+'T00:00:00');
     d.setMonth(d.getMonth()+i);
-    const ds = d.toISOString().slice(0,10);
+    const ds = antes[i] || d.toISOString().slice(0,10);
     linhas.push(`<div class="parcela-linha">
       <span class="parcela-num">${i+1}×</span>
       <input class="form-control" type="date" id="parcela-data-${i}" value="${ds}" style="max-width:160px;padding:7px 10px;font-size:13px">
-      <span style="font-size:12px;color:var(--muted)">vencimento</span>
+      <span style="font-size:13px;font-weight:600;min-width:80px;text-align:right">${fmt(plano[i])}</span>
     </div>`);
   }
-  el.innerHTML = linhas.join('');
-  atualizarResumoParcelas();
+  el.innerHTML = n>=2 ? linhas.join('') : '<p style="font-size:12px;color:var(--muted)">Compra até '+fmt(creditoCfg().parcelaValor)+': parcela única — não precisa parcelar. Informe só o vencimento.</p>';
+  const resumo = document.getElementById('venda-parcelas-resumo');
+  if(resumo) resumo.innerHTML=`<div class="lin"><span>Valor original</span><span>${fmt(baseVenda)}</span></div>
+    <div class="lin"><span>Juros no ato</span><span>${juros>0?'+':''}${fmt(juros)}</span></div>
+    <div class="lin tot"><span>Total a receber</span><span>${fmt(total)}</span></div>
+    <div style="margin-top:4px;font-size:12px;color:var(--muted)">${n>=2?`${n} parcelas: ${n-1>1?(n-1)+' de '+fmt(plano[0])+' + última de '+fmt(plano[n-1]):'1ª de '+fmt(plano[0])+' + 2ª de '+fmt(plano[1])}`:'parcela única de '+fmt(total)} · juros somados ao total na hora da venda. Use condições permitidas pela lei.</div>`;
 }
 
 // ============ RECONCILIAÇÃO VENDA ↔ FINANCEIRO ============
@@ -1161,8 +1190,8 @@ function salvarVenda(){
   const vencimento=document.getElementById('venda-vencimento').value||null;
   const temFiado=pagamentos?pagamentos.some(p=>p.forma==='fiado'):(forma==='fiado');
   // Regras de crédito (v5.54): em venda fiado NOVA (ou orçamento sendo convertido) o cronograma sai da regra —
-  // vencimento em branco vira "data da venda + 30 dias" e compra acima de R$ 50 se divide em parcelas de R$ 50.
-  // "Parcelar" manual continua valendo: se a pessoa marcar, o cronograma dela manda.
+  // vencimento em branco vira "data da venda + 30 dias" e a compra fica em PARCELA ÚNICA (v5.100.12).
+  // Só marcando "Parcelar" a compra se divide: parcelas de R$ 50 (Regras de crédito) e o resto na última.
   const eraOrcamento=!!(eid&&(state.vendas.find(v=>v.id==eid)||{}).tipo==='orcamento');
   const parcelarManual=document.getElementById('venda-parcelar-check').checked;
   const creditoOn=creditoCfg().ativo;
@@ -1199,7 +1228,8 @@ function salvarVenda(){
   const cronograma=cronogramaAuto?creditoParcelas(total,dataVenda,vencimento):null;
   let vendaSalva=null;
   const parcelar = document.getElementById('venda-parcelar-check').checked && forma==='fiado' && !pagMisto;
-  const numParcelas = parcelar ? (parseInt(document.getElementById('venda-num-parcelas').value)||2) : 1;
+  const planoParc = parcelar ? vendaPlanoParcelas(total+calcJurosAto(total)) : [];
+  const numParcelas = planoParc.length>=2 ? planoParc.length : 1; // "Parcelar" numa compra de até R$ 50 = parcela única
 
   if(eid){
     const v=state.vendas.find(v=>v.id==eid);
@@ -1211,9 +1241,7 @@ function salvarVenda(){
     state.pagamentos.forEach(p=>{if(p.entradaVendaId===v.id)p.clienteId=clienteId;}); // entrada acompanha o cliente da venda
     if(v.parcelado && Array.isArray(v.parcelas) && v.parcelas.length>0){
       // mantém as mesmas datas de vencimento já definidas, só redistribui o novo total entre elas
-      const n=v.parcelas.length;
-      const valorParcela=parseFloat((total/n).toFixed(2));
-      v.parcelas=v.parcelas.map((p,i)=>({vencimento:p.vencimento,valor:i===n-1?parseFloat((total-(valorParcela*(n-1))).toFixed(2)):valorParcela}));
+      v.parcelas=vendaRedistribuirParcelas(v.parcelas,total);
       v.vencimento=v.parcelas[0].vencimento;
     } else if(cronograma&&cronograma.length&&eraOrcamento){
       // orçamento convertido em venda fiado: cronograma pela regra de crédito (parcela única ou parcelas de R$ 50)
@@ -1238,13 +1266,7 @@ function salvarVenda(){
     // um registro por parcela — isso é o que inflava ticket médio e contagem de vendas)
     const jurosAto=calcJurosAto(total);
     const totalComJuros=parseFloat((total+jurosAto).toFixed(2));
-    const totalParcela = parseFloat((totalComJuros/numParcelas).toFixed(2));
-    const parcelas=[];
-    for(let i=0;i<numParcelas;i++){
-      const dataParc = document.getElementById(`parcela-data-${i}`)?.value || vencimento;
-      const valParc = i===numParcelas-1 ? parseFloat((totalComJuros-(totalParcela*(numParcelas-1))).toFixed(2)) : totalParcela;
-      parcelas.push({vencimento:dataParc,valor:valParc});
-    }
+    const parcelas=vendaPlanoParcelas(totalComJuros).map((valParc,i)=>({vencimento:document.getElementById(`parcela-data-${i}`)?.value || vencimento,valor:valParc}));
     state.vendas.push({
       id:nextId('vendas'),clienteId,itens:itensFinal,total:totalComJuros,...(jurosAto>0?{jurosAto}:{}),forma:'fiado',pagamentos:null,status:'em_aberto',
       data:dataVenda,obs,vencimento:parcelas[0].vencimento,statusPedido,canalId,descontoExtra,condicaoPagamento,descontoCondicaoPct,descontoCondicaoValor,tipo:'venda',

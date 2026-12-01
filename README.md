@@ -1,4 +1,11 @@
-# GestãoPRO v5.100.10
+# GestãoPRO v5.100.12
+
+## Versão 5.100.12 — Fiado em parcela única; "Parcelar" divide em parcelas de R$ 50
+
+- **Sem marcar "Parcelar":** a compra fiado é **uma parcela única** do valor todo (vencimento digitado; em branco = data da venda + prazo). Acaba a divisão automática em parcelas de R$ 50.
+- **Marcando "Parcelar":** parcelas cheias do "Valor de cada parcela" (Regras de crédito, padrão R$ 50) e o **resto na última** — R$ 54 = 50 + 4; R$ 85 = 50 + 35. Compra até R$ 50 = parcela única. O número de parcelas é automático; as datas continuam editáveis.
+- Editar uma venda parcelada mantém o padrão (cheias + resto); vendas antigas em partes iguais continuam em partes iguais.
+- Vendas já registradas não mudam.
 
 ## Versão 5.100.10 — Meu dia ligado ao calendário + Funil de Cobrança
 
