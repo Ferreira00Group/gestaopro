@@ -1,4 +1,13 @@
-# GestãoPRO v5.100.12
+# GestãoPRO v5.100.13
+
+## Versão 5.100.13 — Vencimento do fiado em 3 botões + "Próximo Vencimento" nos clientes
+
+- **Nova Venda (fiado):** o campo de vencimento virou três botões **Dia 10 | Dia 30 | Data**. Dia 10 e Dia 30 usam o **mês seguinte** à data da venda (em meses curtos cai no último dia). **Data** abre o calendário — é por ele que se escolhe um vencimento no mesmo mês. Começam todos vazios, e o app continua pedindo o vencimento antes de confirmar.
+- **Cartão do cliente e Cliente 360:** "Próxima prevista" virou **Próximo Vencimento** (próxima data de cobrança).
+  - Com dívida em aberto: vencimento da parcela mais próxima ainda não paga.
+  - Sem dívida: data da última compra + 30 dias (provisório). Quem nunca comprou: data de cadastro + 30 dias.
+  - Se a data já passou, aparece em vermelho com o atraso (ex.: 27/12/2026 · há 20 dias).
+- A "Próxima prevista" interna (mesmo dia da última compra no mês seguinte) continua valendo para recompra, segmentos, CRM e automações.
 
 ## Versão 5.100.12 — Fiado em parcela única; "Parcelar" divide em parcelas de R$ 50
 

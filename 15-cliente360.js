@@ -143,6 +143,7 @@ function c360Render(){
   const badges=scoreBadge+(x.seg.vip?'<span class="badge badge-yellow">VIP</span> ':'')+(x.seg.frequente?'<span class="badge badge-green">Frequente</span> ':'')+(x.seg.inativo?'<span class="badge badge-red">Inativo</span> ':'')+(x.seg.recompra?'<span class="badge badge-blue">Recompra próxima</span> ':'')+(!estaAtivo(c)?'<span class="badge badge-gray">Arquivado</span> ':'')+(typeof creditoBadgeCliente==='function'?creditoBadgeCliente(c)+' ':'');
   const tags=c360Tags(c);
   const sugestoes=c360TodasTags().filter(t=>!tags.includes(t));
+  const pv=relProximoVencimento(c,saldo>0.009?relVencAbertoCliente(c.id):'',x.ultima);
   const kpi=(l,v,cor)=>`<div class="c360-kpi"><span>${l}</span><strong${cor?` style="color:var(--${cor})"`:''}>${v}</strong></div>`;
   const linha=c360Linha(c), mostra=linha.slice(0,c360Limite);
   document.getElementById('c360-corpo').innerHTML=`
@@ -154,7 +155,7 @@ function c360Render(){
       ${kpi('Compras',x.compras)}
       ${kpi('Ticket médio',x.compras?fmt(ticket):'—')}
       ${kpi('Última compra',x.ultima?fmtDate(x.ultima)+' ('+x.diasSem+'d)':'—')}
-      ${kpi('Próxima prevista',x.proxima?fmtDate(x.proxima):'—')}
+      ${kpi('Próximo Vencimento',relProximoVencimentoTexto(pv),pv.atraso>0?'red':'')}
     </div>
     <div class="c360-acoes">
       ${c.tel?`<button class="btn btn-whatsapp btn-sm" onclick="c360Acao(()=>crmAbrirEnvio(${c.id}))">WhatsApp</button>`:''}

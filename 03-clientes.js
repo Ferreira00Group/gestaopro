@@ -85,10 +85,18 @@ function renderClientes(){
   // Parcela em aberto mais antiga já vencida, por cliente (mesma regra de "Contas vencidas" do painel)
   const hojeAt = today();
   const vencMaisAntigo = {};
-  getUnidadesFiadoFlat().forEach(u => {
+  const unidFlat = getUnidadesFiadoFlat();
+  unidFlat.forEach(u => {
     if(u.status === 'pago' || !u.vencimento || u.vencimento >= hojeAt) return;
     const k = String(u.clienteId);
     if(!vencMaisAntigo[k] || u.vencimento < vencMaisAntigo[k]) vencMaisAntigo[k] = u.vencimento;
+  });
+  // Parcela em aberto mais próxima (vencida ou a vencer), por cliente — alimenta o "Próximo Vencimento"
+  const proxVencAberto = {};
+  unidFlat.forEach(u => {
+    if(u.status === 'pago' || !u.vencimento) return;
+    const k = String(u.clienteId);
+    if(!proxVencAberto[k] || u.vencimento < proxVencAberto[k]) proxVencAberto[k] = u.vencimento;
   });
 
   // Renderiza em cards modernos, calculando métricas uma única vez por cliente
@@ -101,9 +109,11 @@ function renderClientes(){
     const totalGasto = numCompras > 0 ? vendasCliente.reduce((s, v) => s + (v.total || 0), 0) : 0;
     const ticketMedio = numCompras > 0 ? (totalGasto / numCompras) : 0;
 
-    // Próxima prevista = mesmo dia da última compra no mês seguinte (regra única em 14-relacionamento.js)
     const datasValidas = vendasCliente.filter(v => v.tipo !== 'orcamento' && v.data).map(v => String(v.data).slice(0,10)).sort();
-    const proximaPrev = (datasValidas.length && typeof relProximaPrevista === 'function') ? relProximaPrevista(datasValidas[datasValidas.length - 1]) : '';
+    // v5.100.13: o cartão mostra "Próximo Vencimento" (dívida em aberto → parcela mais próxima; sem dívida → última compra/cadastro + 30 dias)
+    const proxVenc = (typeof relProximoVencimento === 'function')
+      ? relProximoVencimento(c, saldo > 0.009 ? proxVencAberto[String(c.id)] : '', datasValidas.length ? datasValidas[datasValidas.length - 1] : '')
+      : {data:'', atraso:0};
 
     const nCartao = typeof cartoesDoCliente === 'function' ? cartoesDoCliente(c.id) : c.cartaoNum;
     const scoreObj = typeof calcularScoreCliente === 'function' ? calcularScoreCliente(c, vendasCliente, saldo) : null;
@@ -179,8 +189,8 @@ function renderClientes(){
             <span class="card-metric-val">${ticketMedio > 0 ? fmt(ticketMedio) : '<span style="color:var(--muted)">—</span>'}${numCompras > 0 ? ` <span style="font-size:10.5px;color:var(--muted)">(${numCompras})</span>` : ''}</span>
           </div>
           <div class="card-metric-item">
-            <span class="card-metric-label">Próxima prevista</span>
-            <span class="card-metric-val" style="color:var(--muted)">${proximaPrev ? fmtDate(proximaPrev) : '—'}</span>
+            <span class="card-metric-label">Próximo Vencimento</span>
+            <span class="card-metric-val" style="color:${proxVenc.atraso > 0 ? 'var(--red)' : 'var(--muted)'}">${proxVenc.data ? relProximoVencimentoTexto(proxVenc) : '—'}</span>
           </div>
         </div>
       </div>

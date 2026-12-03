@@ -27,6 +27,31 @@ function relSomaMeses(data,n){
 }
 // Regra única da "Próxima prevista" (cartão do cliente, Cliente 360, recompra, relatórios e automações)
 function relProximaPrevista(ultima){ return ultima?relSomaMeses(ultima,1):''; }
+// v5.100.13 — "Próximo Vencimento" (cartão do cliente e Cliente 360): próxima data de cobrança.
+//  • com dívida em aberto: vencimento da parcela mais próxima ainda não paga (se já venceu, aparece em vermelho com o atraso);
+//  • sem dívida: data da última compra + 30 dias; quem nunca comprou: data de cadastro + 30 dias (provisório);
+//  • sem nenhuma data de base: "—". A "Próxima prevista" (relProximaPrevista) segue valendo só para recompra/segmentos/automações.
+function relVencAbertoCliente(clienteId){
+  let menor='';
+  getUnidadesFiadoFlat().forEach(u=>{
+    if(String(u.clienteId)!==String(clienteId)||u.status==='pago'||!u.vencimento) return;
+    if(!menor||u.vencimento<menor) menor=u.vencimento;
+  });
+  return menor;
+}
+function relProximoVencimento(c,vencAberto,ultimaCompra){
+  const hoje=today();
+  let data='';
+  if(vencAberto) data=String(vencAberto).slice(0,10);
+  else if(ultimaCompra) data=relSomaDias(String(ultimaCompra).slice(0,10),30);
+  else if(c&&c.dataCadastro) data=relSomaDias(String(c.dataCadastro).slice(0,10),30);
+  if(!data) return {data:'',atraso:0};
+  return {data,atraso:data<hoje?relDias(data,hoje):0};
+}
+function relProximoVencimentoTexto(r){
+  if(!r||!r.data) return '—';
+  return fmtDate(r.data)+(r.atraso>0?' · há '+r.atraso+(r.atraso===1?' dia':' dias'):'');
+}
 function relVendasValidas(){ return state.vendas.filter(v=>v.tipo!=='orcamento'&&v.data); }
 function relLucroVenda(v){
   const custo=(v.itens||[]).reduce((s,it)=>s+(it.qtd||0)*(it.custoFichaUn||0),0);

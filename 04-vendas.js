@@ -376,7 +376,60 @@ let vendaCondicaoPagamento='fiado';
 function descontoVigente(ate,data){ if(!ate) return true; return (data||today())<=ate; }
 function vcDataVenda(){ return document.getElementById('venda-data')?.value||today(); }
 function vcFmtAte(ate){ return ate?fmtDate(ate).slice(0,5):''; }
+// v5.100.13 — Vencimento do fiado em 3 botões: Dia 10 | Dia 30 | Data.
+// Dia 10 e Dia 30 = mês seguinte à data da venda (fevereiro/meses curtos caem no último dia).
+// "Data" abre o calendário (para vencer no mesmo mês). O input date #venda-vencimento continua sendo o valor real.
+let _vendaVencModo='';
+function vendaVencDiaMesSeguinte(base,dia){
+  const p=String(base||today()).slice(0,10).split('-').map(Number);
+  const t=p[0]*12+(p[1]-1)+1, ay=Math.floor(t/12), am=t%12;
+  const ult=new Date(Date.UTC(ay,am+1,0)).getUTCDate();
+  return ay+'-'+String(am+1).padStart(2,'0')+'-'+String(Math.min(dia,ult)).padStart(2,'0');
+}
+function vendaVencDepois(){
+  if(typeof atualizarPainelCredito==='function') atualizarPainelCredito();
+  const ck=document.getElementById('venda-parcelar-check');
+  if(ck&&ck.checked&&typeof atualizarResumoParcelas==='function') atualizarResumoParcelas();
+}
+function vendaVencEscolher(dia){
+  const base=document.getElementById('venda-data')?.value||today();
+  document.getElementById('venda-vencimento').value=vendaVencDiaMesSeguinte(base,dia);
+  _vendaVencModo=String(dia);
+  vendaVencSync(); vendaVencDepois();
+}
+function vendaVencAbrirCalendario(){
+  const el=document.getElementById('venda-vencimento');
+  try{ if(typeof el.showPicker==='function'){ el.showPicker(); return; } }catch(e){}
+  // fallback: mostra o campo para digitar a data
+  el.style.cssText='position:static;width:100%;opacity:1;pointer-events:auto;margin-top:8px';
+  el.focus();
+}
+function vendaVencDataEscolhida(){
+  _vendaVencModo=document.getElementById('venda-vencimento').value?'data':'';
+  vendaVencSync(); vendaVencDepois();
+}
+// Atualiza o destaque dos botões conforme o valor atual do vencimento (também chamada ao abrir/editar a venda)
+function vendaVencSync(reset){
+  const el=document.getElementById('venda-vencimento'); if(!el) return;
+  if(reset){ el.value=''; _vendaVencModo=''; el.style.cssText='position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none'; }
+  const val=el.value||'';
+  const base=document.getElementById('venda-data')?.value||today();
+  let modo='';
+  if(val){
+    if(val===vendaVencDiaMesSeguinte(base,10)) modo='10';
+    else if(val===vendaVencDiaMesSeguinte(base,30)) modo='30';
+    else modo='data';
+  }
+  const set=(id,on)=>{ const b=document.getElementById(id); if(!b) return;
+    b.style.borderColor=on?'var(--gold)':''; b.style.background=on?'var(--gold-soft)':''; b.style.color=on?'var(--gold-2)':''; b.style.fontWeight=on?'800':''; };
+  set('venda-venc-btn-10',modo==='10'); set('venda-venc-btn-30',modo==='30'); set('venda-venc-btn-data',modo==='data');
+  const t=document.getElementById('venda-venc-data-txt');
+  if(t) t.textContent=(modo==='data'&&typeof fmtDate==='function')?fmtDate(val):'Data';
+}
 function vendaDataAlterada(){
+  // Dia 10/Dia 30 acompanham a data da venda (mês seguinte a ela)
+  if(_vendaVencModo==='10'||_vendaVencModo==='30'){ const ve=document.getElementById('venda-vencimento'); if(ve) ve.value=vendaVencDiaMesSeguinte(document.getElementById('venda-data')?.value||today(),Number(_vendaVencModo)); }
+  vendaVencSync();
   if(typeof atualizarPainelCredito==='function') atualizarPainelCredito();
   if(!document.getElementById('modal-venda')?.classList.contains('open')) return;
   recalcularPrecosPromocionaisVenda(); renderVendaItensLista(); renderCondicaoPagamentoVenda();
@@ -949,7 +1002,7 @@ function abrirNovaVenda(){
   document.getElementById('venda-edit-id').value='';
   document.getElementById('venda-obs').value='';
   document.getElementById('venda-data').value=today();
-  document.getElementById('venda-vencimento').value='';
+  document.getElementById('venda-vencimento').value=''; vendaVencSync(true);
   document.getElementById('venda-forma').value='fiado';
   vendaCondicaoPagamento='fiado';renderCondicaoPagamentoVenda();
   document.getElementById('venda-pag-misto-check').checked=false;
@@ -1310,7 +1363,7 @@ function editarVenda(id){
   selecionarClienteVenda(v.clienteId);
   document.getElementById('venda-obs').value=v.obs||'';
   document.getElementById('venda-data').value=v.data||today();
-  document.getElementById('venda-vencimento').value=v.vencimento||'';
+  document.getElementById('venda-vencimento').value=v.vencimento||''; _vendaVencModo=v.vencimento?'data':''; vendaVencSync();
   document.getElementById('venda-status-pedido').value=v.statusPedido||'preparando';
   if(v.pagamentos&&v.pagamentos.length>0){
     document.getElementById('venda-pag-misto-check').checked=true;
@@ -1469,7 +1522,7 @@ function abrirNovoOrcamento(){
   selecionarClienteVenda(null);
   document.getElementById('venda-edit-id').value='';
   document.getElementById('venda-obs').value='';
-  document.getElementById('venda-vencimento').value='';
+  document.getElementById('venda-vencimento').value=''; vendaVencSync(true);
   document.getElementById('venda-forma').value='fiado';
   document.getElementById('venda-pag-misto-check').checked=false;
   document.getElementById('venda-pag-misto-wrap').style.display='none';
@@ -2193,7 +2246,7 @@ function abrirNovaVendaParaAtendimento(clienteId, valorPago, formaPago){
   
   // Vencimento sugerido para +30 dias (próxima rota / mês seguinte)
   const dtVenc = creditoAddDias(dVenda, 30);
-  document.getElementById('venda-vencimento').value = dtVenc;
+  document.getElementById('venda-vencimento').value = dtVenc; _vendaVencModo='data'; vendaVencSync();
   document.getElementById('venda-forma').value = 'fiado';
   
   const c = getCliente(clienteId);
