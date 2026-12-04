@@ -1,4 +1,11 @@
-# GestãoPRO v5.100.13
+# GestãoPRO v5.100.14
+
+## Versão 5.100.14 — Card único do cliente (Clientes, cartão escaneado e Meu dia)
+
+- **Meu dia:** cada parada agora é o **mesmo card do cliente** da tela Clientes, em modo enxuto (sem telefone, ticket médio e ícones de editar/excluir). Traz Atendimento, Venda, Receber, Renegociar, Funil e WhatsApp, mais Resultado, Ir até lá, Adiar e Tirar do dia. Entregas e "vencido desde" aparecem acima dos botões.
+- **Card do cliente (Clientes e cartão escaneado):** ganhou os selos **Prometeu / Promessa quebrada**, **Funil: etapa** e **Visita/Cobrança agendada**, e o botão **Ir até lá**.
+- **Resultado ("Como foi a cobrança?"):** o botão "Pagou" foi trocado por **⚡ Atendimento (receber + novo pedido)**.
+- Código: o card virou uma função única (`clienteCardHtml`), usada pelas duas telas.
 
 ## Versão 5.100.13 — Vencimento do fiado em 3 botões + "Próximo Vencimento" nos clientes
 

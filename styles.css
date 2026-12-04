@@ -2340,3 +2340,46 @@ body:has(#qa-sheet.open) #btn-flutuante-ia{display:none!important}
 /* v5.100.6 — indicador "sem internet" na barra superior */
 .offline-pill{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:999px;background:rgba(229,96,79,.18);border:1px solid rgba(229,96,79,.5);color:#ff9b8c;font-size:11.5px;font-weight:600;white-space:nowrap}
 .offline-pill .ic{width:13px;height:13px}
+
+/* ═══ v5.100.14 — card único do cliente também no Meu dia (mesmo visual da tela Clientes) ═══ */
+#page-meudia .cliente-card{display:grid;grid-template-columns:60px minmax(0,1fr);grid-template-areas:"av head" "av body" "act act";column-gap:12px;justify-content:stretch;
+  padding:38px 14px 12px;border-radius:24px;border:1px solid rgba(201,162,75,.5);
+  background:radial-gradient(120% 90% at 0% 0%,rgba(201,162,75,.09),transparent 55%),linear-gradient(165deg,#18181b,#0b0b0d);
+  box-shadow:0 0 0 1px rgba(0,0,0,.7) inset,0 0 22px rgba(201,162,75,.16),0 12px 26px rgba(0,0,0,.55)}
+#page-meudia .cliente-card:hover{transform:none;border-color:rgba(246,181,42,.8);box-shadow:0 0 0 1px rgba(0,0,0,.7) inset,0 0 28px rgba(246,181,42,.26),0 12px 26px rgba(0,0,0,.55)}
+#page-meudia .cliente-card::before{content:"";position:absolute;left:18%;right:18%;bottom:0;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,var(--cg2),transparent);opacity:.7}
+#page-meudia .cliente-avatar{grid-area:av;align-self:start;margin-top:4px;width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  border:2px solid rgba(201,162,75,.75);background:radial-gradient(circle at 35% 30%,#2a2417,#0d0d0f);box-shadow:0 0 14px rgba(201,162,75,.3)}
+#page-meudia .cliente-avatar .ic{width:28px;height:28px;color:var(--cg2);fill:var(--cg2)}
+#page-meudia .cliente-card-header{grid-area:head;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid rgba(201,162,75,.18)}
+#page-meudia .cliente-card-badges{margin:0}
+#page-meudia .badge-cartao-selo{position:absolute;top:0;left:0;padding:7px 26px 7px 16px;border-radius:24px 0 0 0;font-size:14px;
+  clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%);box-shadow:none}
+#page-meudia .badge-cartao-sem{position:absolute;top:0;left:0;padding:8px 24px 8px 16px;border-radius:24px 0 0 0;clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%)}
+#page-meudia .cliente-card-nome{font-size:19px;font-weight:800;color:#fff}
+#page-meudia .cliente-card-status-badge .badge{border-radius:999px;border:1px solid currentColor;padding:5px 12px;font-weight:700;background:rgba(0,0,0,.25);box-shadow:0 0 12px -3px currentColor}
+#page-meudia .cliente-card-body{grid-area:body;padding:2px 0 10px}
+#page-meudia .cliente-card-col+.cliente-card-col{border-left:1px solid rgba(201,162,75,.18);padding-left:12px}
+#page-meudia .card-metric-label{font-size:10px;letter-spacing:.08em;color:var(--muted)}
+#page-meudia .card-metric-val{font-size:13.5px;font-weight:600}
+#page-meudia .cliente-card-actions{grid-area:act;border-top:1px solid rgba(201,162,75,.18);gap:8px;padding-top:10px}
+#page-meudia .cliente-card-actions .btn,#page-meudia .cliente-card-actions .icon-btn{border-radius:12px}
+#page-meudia .cliente-card-actions .btn-outline,#page-meudia .cliente-card-actions .icon-btn{background:linear-gradient(180deg,#19191c,#0e0e10);border:1px solid rgba(201,162,75,.35);color:var(--text)}
+#page-meudia .cliente-card-actions .btn-outline .ic,#page-meudia .cliente-card-actions .icon-btn.edit .ic{color:var(--cg2)}
+#page-meudia .cliente-card-actions .icon-btn.del{border-color:rgba(229,96,79,.55)}
+#page-meudia .cliente-avatar-btn{grid-area:av;align-self:start;margin-top:4px;display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:0;padding:0;cursor:pointer;color:inherit;-webkit-tap-highlight-color:transparent}
+#page-meudia .cliente-avatar-btn .cliente-avatar{margin-top:0}
+#page-meudia .cliente-avatar-btn:active .cliente-avatar{transform:scale(.94);box-shadow:0 0 20px rgba(246,181,42,.5)}
+#page-meudia .cliente-avatar-btn .card-metric-label{margin:0}
+#page-meudia .cliente-card-status-badge{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+#page-meudia .cliente-card-status-badge .badge-score{border-radius:999px;padding:4px 12px;font-size:12px;font-weight:700;background:rgba(0,0,0,.25);box-shadow:0 0 12px -3px currentColor}
+/* selos de operação (promessa, funil, agenda) e endereço dentro do card */
+.cc-selos{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.cc-selos .badge{font-size:11px}
+.cc-end{font-size:12px;color:var(--muted);margin-top:4px}
+.cc-ordem{color:var(--muted);font-weight:600}
+/* modo "dia" (Meu dia): linhas extras ocupam a largura toda do card */
+#page-meudia .cliente-card.cliente-card-dia{grid-template-areas:"av head" "av body" "info info" "act act" "extra extra";margin-bottom:12px;padding-top:38px}
+#page-meudia .cc-info{grid-area:info;font-size:12.5px;padding-bottom:6px}
+#page-meudia .cc-extra{grid-area:extra;border-top:1px dashed rgba(201,162,75,.25);margin-top:10px;padding-top:10px}
+#page-meudia .cliente-card-dia .cliente-card-badges{margin:0}

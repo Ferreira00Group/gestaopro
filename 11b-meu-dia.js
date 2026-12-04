@@ -315,21 +315,20 @@ function meuDiaEntregaHtml(e){
   </div>`;
 }
 
+// v5.100.14: a parada do Meu dia agora é o MESMO card do cliente (clienteCardHtml) em modo "dia" (enxuto).
+// Aqui só montamos o que é do dia: selos de entrega/cobrança/agenda, bloco de entregas e vencido, e os botões
+// Resultado / Ir até lá / Adiar / Tirar do dia.
+let _meuDiaCtx = null; // dados compartilhados dos cards, calculados uma vez por renderMeuDia()
 function meuDiaParadaHtml(p, n){
   const hoje = today();
+  const ctx = _meuDiaCtx || clienteCardCtx();
   const uc = textoUltimaCobranca(p.c, hoje);
   const temEntrega = p.entregas.length>0;
   const temCobr = p.vencido>0.009;
-  const end = [p.c.end, p.c.referencia].filter(Boolean).join(' — ');
   const corVenc = p.dias>0 ? 'var(--red)' : '#d35400';
   const selos = [];
   if(temEntrega) selos.push(`<span class="badge badge-orange">📦 ${p.entregas.length} entrega${p.entregas.length>1?'s':''}</span>`);
   if(temCobr) selos.push(`<span class="badge badge-red">💰 Cobrar ${fmt(p.vencido)}${p.dias>0?' · '+p.dias+'d':' · hoje'}</span>`);
-  const prom = (typeof promessaEstado==='function') ? promessaEstado(p.id, hoje, p.us) : null;
-  if(prom) selos.push(prom.estado==='ativa'
-    ? `<span class="badge badge-yellow">🤝 Prometeu ${fmtDate(prom.data)}</span>`
-    : `<span class="badge badge-red">⚠️ Promessa quebrada ${fmtDate(prom.data)}</span>`);
-  if(!estaAtivo(p.c)) selos.push('<span class="badge badge-gray">Arquivado</span>');
   if(uc.hoje) selos.push('<span class="badge badge-green">Cobrado hoje</span>');
   (p.agItens||[]).forEach(i=>{
     const tp = i.auto ? '🤝 Promessa' : (i.tipo==='cobranca' ? '📅 Cobrança agendada' : '📅 Visita agendada');
@@ -338,37 +337,27 @@ function meuDiaParadaHtml(p, n){
     else if(i.st==='faltou') selos.push('<span class="badge badge-red">Faltou</span>');
     else if(i.st==='pendente') selos.push('<span class="badge badge-yellow">Não feito</span>');
   });
-  if(typeof fcBadge==='function'){ const fb = fcBadge(p.id); if(fb) selos.push(fb); }
   if(!p.c.end) selos.push('<span class="badge badge-gray">⚠️ sem endereço</span>');
   if(meuDiaOtim && !clienteTemPin(p.c)) selos.push('<span class="badge badge-gray">📍 sem localização</span>');
-  const tel = (p.c.tel||'').trim();
-  return `<div style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px">
-    <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
-      <div style="min-width:0">
-        <div style="font-weight:700;font-size:15px"><span style="color:var(--muted);font-weight:600">${n}.</span> <span class="nome-cartao-link" onclick="abrirCartaoCliente(${p.c.id})">${escapeHtml(p.c.nome)}</span> <span style="font-size:11px;color:var(--muted);font-weight:500">${fmtClienteNum(p.id)}</span></div>
-        ${end?`<div style="font-size:12px;color:var(--muted)">📍 ${escapeHtml(end)}</div>`:''}
-        ${tel?`<div style="font-size:12px;color:var(--muted)">${escapeHtml(tel)}</div>`:''}
-      </div>
-    </div>
-    <div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0">${selos.join('')}</div>
-    ${p.entregas.map(meuDiaEntregaHtml).join('')}
-    ${temCobr?`<div style="padding:6px 0;border-top:1px dashed var(--border);font-size:12.5px">
+  // entregas e vencido (informativo, acima dos botões)
+  const info = p.entregas.map(meuDiaEntregaHtml).join('')
+    + (temCobr ? `<div style="padding:6px 0;border-top:1px dashed var(--border);font-size:12.5px">
       Vencido desde <span style="color:${corVenc};font-weight:600">${fmtDate(p.venc)}</span>
       · saldo total do cliente <strong>${fmt(p.saldo)}</strong>
       ${p.enc>0?`<div style="color:var(--muted)">+ ${fmt(p.enc)} de encargos (informativo)</div>`:''}
       <div style="color:var(--muted)">Última cobrança: ${uc.txt}</div>
-    </div>`:''}
-    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
-      ${p.saldo>0.009?`<button class="btn btn-green btn-sm" onclick="abrirPagamento(${p.id})"><i data-lucide="banknote" class="ic"></i> Receber</button>`:''}
-      ${tel&&p.saldo>0.009?`<button class="btn btn-whatsapp btn-sm" onclick="meuDiaCobrar(${p.id})"><i data-lucide="message-circle" class="ic"></i> Cobrar</button>`:''}
-      ${(clienteTemPin(p.c)||p.c.locLink||p.c.end)?`<button class="btn btn-outline btn-sm" onclick="meuDiaIrAte(${p.id})">🧭 Ir até lá</button>`:''}
+    </div>` : '');
+  // botões do dia (o card já traz Atendimento, Venda, Receber, Renegociar, Funil e WhatsApp)
+  const podeIr = clienteTemPin(p.c)||p.c.locLink||p.c.end;
+  const extra = `<div style="display:flex;flex-wrap:wrap;gap:8px">
       ${(p.agItens&&p.saldo>0.009&&typeof fcResultadoAbrir==='function')?`<button class="btn btn-outline btn-sm" onclick="fcResultadoAbrir(${p.id})">📝 Resultado</button>`:''}
-    </div>
-    ${(p.agItens||[]).filter(i=>i.ag).map(i=>`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)">
+      ${podeIr?`<button class="btn btn-outline btn-sm" onclick="meuDiaIrAte(${p.id})">🧭 Ir até lá</button>`:''}
+    </div>`
+    + (p.agItens||[]).filter(i=>i.ag).map(i=>`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)">
       <span style="font-size:12px;color:var(--muted);flex:1;min-width:120px">${i.tipo==='cobranca'?'Cobrança':'Visita'}${i.obs?' · '+escapeHtml(i.obs):''}</span>
       <button class="btn btn-outline btn-sm" onclick="meuDiaAdiar(${i.ag.id})">Adiar</button>
-      <button class="btn btn-outline btn-sm" onclick="meuDiaTirar(${i.ag.id})">Tirar do dia</button></div>`).join('')}
-  </div>`;
+      <button class="btn btn-outline btn-sm" onclick="meuDiaTirar(${i.ag.id})">Tirar do dia</button></div>`).join('');
+  return clienteCardHtml(p.c, ctx, {modo:'dia', ordem:n, selosExtra:selos.join(''), infoHtml:info, extraHtml:extra});
 }
 
 function renderMeuDia(){
@@ -378,6 +367,7 @@ function renderMeuDia(){
   const dt = document.getElementById('meudia-data');
   if(dt) dt.textContent = fmtDate(meuDiaData());
   if(typeof fcSincronizar==='function'){ try{ fcSincronizar(); }catch(e){ console.warn('[funil]',e); } }
+  _meuDiaCtx = clienteCardCtx(); // v5.100.14: calculado uma vez para todos os cards do dia
 
   // seletor de rota (mantém a escolha mesmo se a rota foi excluída)
   const selEl = document.getElementById('meudia-rota');

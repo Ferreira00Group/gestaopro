@@ -82,25 +82,69 @@ function renderClientes(){
     return;
   }
 
-  // Parcela em aberto mais antiga já vencida, por cliente (mesma regra de "Contas vencidas" do painel)
-  const hojeAt = today();
-  const vencMaisAntigo = {};
-  const unidFlat = getUnidadesFiadoFlat();
-  unidFlat.forEach(u => {
-    if(u.status === 'pago' || !u.vencimento || u.vencimento >= hojeAt) return;
-    const k = String(u.clienteId);
-    if(!vencMaisAntigo[k] || u.vencimento < vencMaisAntigo[k]) vencMaisAntigo[k] = u.vencimento;
-  });
-  // Parcela em aberto mais próxima (vencida ou a vencer), por cliente — alimenta o "Próximo Vencimento"
-  const proxVencAberto = {};
-  unidFlat.forEach(u => {
-    if(u.status === 'pago' || !u.vencimento) return;
-    const k = String(u.clienteId);
-    if(!proxVencAberto[k] || u.vencimento < proxVencAberto[k]) proxVencAberto[k] = u.vencimento;
-  });
+  // v5.100.14: o card do cliente virou função única (clienteCardHtml) — usada aqui e no Meu dia
+  const ctx = clienteCardCtx();
+  cardsContainer.innerHTML = focoBarra + list.map(c => clienteCardHtml(c, ctx, {foco: !!_clienteFoco})).join('');
 
-  // Renderiza em cards modernos, calculando métricas uma única vez por cliente
-  cardsContainer.innerHTML = focoBarra + list.map(c => {
+  if(window.lucide && typeof lucide.createIcons === 'function') {
+    lucide.createIcons();
+  }
+}
+
+// ───────── v5.100.14: CARD ÚNICO DO CLIENTE (lista de Clientes, cartão escaneado e Meu dia) ─────────
+// Calcula UMA vez os dados que todos os cards precisam (evita refazer o motor de fiado por cliente).
+function clienteCardCtx(){
+  const hojeAt = today();
+  const vencMaisAntigo = {};   // parcela em aberto mais antiga já vencida (mesma regra de "Contas vencidas" do painel)
+  const proxVencAberto = {};   // parcela em aberto mais próxima (vencida ou a vencer) — alimenta o "Próximo Vencimento"
+  const unidPorCli = {};       // parcelas por cliente (usado pela promessa de pagamento)
+  getUnidadesFiadoFlat().forEach(u => {
+    const k = String(u.clienteId);
+    (unidPorCli[k] = unidPorCli[k] || []).push(u);
+    if(u.status === 'pago' || !u.vencimento) return;
+    if(!proxVencAberto[k] || u.vencimento < proxVencAberto[k]) proxVencAberto[k] = u.vencimento;
+    if(u.vencimento < hojeAt && (!vencMaisAntigo[k] || u.vencimento < vencMaisAntigo[k])) vencMaisAntigo[k] = u.vencimento;
+  });
+  // próximo agendamento (visita/cobrança) de cada cliente, de hoje em diante
+  const agPorCli = {};
+  (Array.isArray(state.agenda) ? state.agenda : []).forEach(a => {
+    if(!a || !a.data || a.data < hojeAt || (a.status && a.status !== 'agendado')) return;
+    const k = String(a.clienteId);
+    if(!agPorCli[k] || a.data < agPorCli[k].data) agPorCli[k] = a;
+  });
+  return {hojeAt, vencMaisAntigo, proxVencAberto, unidPorCli, agPorCli};
+}
+
+// Selos de operação: promessa de pagamento, etapa do funil e agendamento (iguais na lista e no Meu dia)
+function clienteSelosOpHtml(c, ctx, opts){
+  const s = [];
+  const prom = (typeof promessaEstado === 'function') ? promessaEstado(c.id, ctx.hojeAt, ctx.unidPorCli[String(c.id)] || []) : null;
+  if(prom) s.push(prom.estado === 'ativa'
+    ? `<span class="badge badge-yellow">🤝 Prometeu ${fmtDate(prom.data)}</span>`
+    : `<span class="badge badge-red">⚠️ Promessa quebrada ${fmtDate(prom.data)}</span>`);
+  if(typeof fcBadge === 'function'){ const fb = fcBadge(c.id); if(fb) s.push(fb); }
+  if(!(opts && opts.semAgenda)){
+    const ag = ctx.agPorCli[String(c.id)];
+    if(ag) s.push(`<span class="badge badge-gray">📅 ${ag.tipo === 'cobranca' ? 'Cobrança' : 'Visita'} ${fmtDate(ag.data)}</span>`);
+  }
+  if(opts && opts.selosExtra) s.push(opts.selosExtra);
+  return s.length ? `<div class="cc-selos">${s.join('')}</div>` : '';
+}
+
+// Abre o trajeto até o cliente (pin → link de localização → endereço)
+function clienteIrAte(clienteId){
+  const c = (state.clientes || []).find(x => x.id == clienteId); if(!c) return;
+  if(clienteTemPin(c)) window.open('https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + c.lat + ',' + c.lng, '_blank');
+  else if(c.locLink) window.open(c.locLink, '_blank');
+  else if(c.end) window.open('https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(c.end), '_blank');
+}
+
+// opts: {modo:'lista'|'dia', foco, ordem (nº da parada), selosExtra, semAgenda, infoHtml, extraHtml}
+function clienteCardHtml(c, ctx, opts){
+  opts = opts || {};
+  const dia = opts.modo === 'dia';
+  const {hojeAt, vencMaisAntigo, proxVencAberto} = ctx;
+
     const saldo = getSaldoCliente(c.id);
     const rota = c.rotaId ? getRota(c.rotaId) : null;
     const vendasCliente = (state.vendas || []).filter(v => v.clienteId === c.id);
@@ -134,7 +178,7 @@ function renderClientes(){
     }
 
     return `
-    <div class="cliente-card ${arquivado ? 'arquivado' : ''} ${_clienteFoco ? 'cliente-card-foco' : ''}" id="cliente-card-${c.id}">
+    <div class="cliente-card ${arquivado ? 'arquivado' : ''} ${opts.foco ? 'cliente-card-foco' : ''} ${dia ? 'cliente-card-dia' : ''}" id="${dia ? 'meudia-card-' : 'cliente-card-'}${c.id}">
       <button type="button" class="cliente-avatar-btn" onclick="abrirCliente360(${c.id})" title="Abrir ficha 360º de ${escapeHtml(c.nome)}" aria-label="Abrir perfil de ${escapeHtml(c.nome)}">
         <span class="cliente-avatar"><i data-lucide="user" class="ic"></i></span>
         <span class="card-metric-label">Perfil</span>
@@ -148,8 +192,10 @@ function renderClientes(){
             ${arquivado ? `<span class="badge badge-gray">Arquivado</span>` : ''}
           </div>
           <div class="cliente-card-nome" onclick="abrirCartaoCliente(${c.id})" title="Abrir o cartão de ${escapeHtml(c.nome)}">
-            ${escapeHtml(c.nome)}
+            ${opts.ordem ? `<span class="cc-ordem">${opts.ordem}.</span> ` : ''}${escapeHtml(c.nome)}
           </div>
+          ${(dia && (c.end || c.referencia)) ? `<div class="cc-end">📍 ${escapeHtml([c.end, c.referencia].filter(Boolean).join(' — '))}</div>` : ''}
+          ${clienteSelosOpHtml(c, ctx, {semAgenda: dia, selosExtra: opts.selosExtra})}
         </div>
         <div class="cliente-card-status-badge">
           ${scoreObj ? `<span class="badge-score badge-score-${scoreObj.ehNovo ? 'amarelo' : scoreObj.classe}" title="${scoreObj.ehNovo ? 'Cliente novo: menos de 3 compras registradas' : 'Score ' + scoreObj.score + '/100 · ' + scoreObj.rotulo}">Score <span class="score-num">${scoreObj.score}</span></span>` : ''}
@@ -159,12 +205,12 @@ function renderClientes(){
 
       <div class="cliente-card-body">
         <div class="cliente-card-col">
-          <div class="card-metric-item">
+          ${dia ? '' : `          <div class="card-metric-item">
             <span class="card-metric-label">Telefone</span>
             <span class="card-metric-val">
               ${c.tel ? `<a href="tel:${escapeHtml(c.tel)}" style="color:inherit;text-decoration:none">${escapeHtml(c.tel)}</a>` : '<span style="color:var(--muted)">—</span>'}
             </span>
-          </div>
+          </div>`}
           <div class="card-metric-item">
             <span class="card-metric-label">Rota</span>
             <span class="card-metric-val">
@@ -184,10 +230,10 @@ function renderClientes(){
             <span class="card-metric-label">Última compra</span>
             <span class="card-metric-val">${ultimaCompra ? fmtDate(ultimaCompra.data) : '<span style="color:var(--muted)">—</span>'}</span>
           </div>
-          <div class="card-metric-item">
+          ${dia ? '' : `          <div class="card-metric-item">
             <span class="card-metric-label">Ticket médio</span>
             <span class="card-metric-val">${ticketMedio > 0 ? fmt(ticketMedio) : '<span style="color:var(--muted)">—</span>'}${numCompras > 0 ? ` <span style="font-size:10.5px;color:var(--muted)">(${numCompras})</span>` : ''}</span>
-          </div>
+          </div>`}
           <div class="card-metric-item">
             <span class="card-metric-label">Próximo Vencimento</span>
             <span class="card-metric-val" style="color:${proxVenc.atraso > 0 ? 'var(--red)' : 'var(--muted)'}">${proxVenc.data ? relProximoVencimentoTexto(proxVenc) : '—'}</span>
@@ -195,6 +241,7 @@ function renderClientes(){
         </div>
       </div>
 
+      ${dia && opts.infoHtml ? `<div class="cc-info">${opts.infoHtml}</div>` : ''}
       <div class="cliente-card-actions">
         <button class="btn btn-sm" style="background:linear-gradient(135deg,#F6B52A,#C98C14);color:#000;font-weight:800;border:none;box-shadow:0 2px 6px rgba(201,140,20,.3)" onclick="iniciarAtendimentoMes(${c.id})" title="Atendimento Mensal de Rota (Receber + Novo Pedido)"><i data-lucide="zap" class="ic"></i> Atendimento</button>
         <button class="btn btn-outline btn-sm" onclick="cartoesNovaVendaPara(${c.id})" title="Nova Venda"><i data-lucide="shopping-cart" class="ic"></i> Venda</button>
@@ -204,19 +251,16 @@ function renderClientes(){
         ${(saldo > 0.009 && !arquivado) ? `<button class="btn btn-outline btn-sm" onclick="abrirRenegociar(${c.id})" title="Renegociar dívida"><i data-lucide="refresh-cw" class="ic"></i> Renegociar</button>` : ''}
         ${(saldo > 0.009 && !arquivado && typeof fcAdicionarUI==='function') ? `<button class="btn btn-outline btn-sm" onclick="fcAdicionarUI(${c.id})" title="Acompanhar no funil de cobrança"><i data-lucide="kanban" class="ic"></i> Funil</button>` : ''}
         ${c.tel ? `<button class="btn btn-whatsapp btn-sm" onclick="cobrarWhatsapp(${c.id})" title="Enviar WhatsApp"><i data-lucide="message-circle" class="ic"></i></button>` : ''}
-        ${arquivado
+        ${(!dia && !arquivado && (clienteTemPin(c) || c.locLink || c.end)) ? `<button class="btn btn-outline btn-sm" onclick="clienteIrAte(${c.id})" title="Abrir o trajeto até o cliente"><i data-lucide="navigation" class="ic"></i> Ir até lá</button>` : ''}
+        ${dia ? '' : arquivado
           ? `<button class="btn btn-outline btn-sm" onclick="reativarCliente(${c.id})" style="margin-left:auto">↩️ Reativar</button>`
           : `<div style="margin-left:auto;display:flex;gap:4px">
               <button class="icon-btn edit" onclick="editarCliente(${c.id})" title="Editar"><i data-lucide="pencil" class="ic"></i></button>
               <button class="icon-btn del" onclick="excluirCliente(${c.id})" title="Excluir/Arquivar"><i data-lucide="trash-2" class="ic"></i></button>
             </div>`}
       </div>
+      ${dia && opts.extraHtml ? `<div class="cc-extra">${opts.extraHtml}</div>` : ''}
     </div>`;
-  }).join('');
-
-  if(window.lucide && typeof lucide.createIcons === 'function') {
-    lucide.createIcons();
-  }
 }
 function populateRotaFiltro(){
   const sel=document.getElementById('clientes-rota-filter');

@@ -217,7 +217,7 @@ function fcResultadoAbrir(clienteId){
   document.getElementById('fcr-botoes').innerHTML=
     `<button class="btn btn-outline" onclick="closeModal('modal-fc-resultado');fcPerguntarPrometeu(${clienteId})">🤝 Prometeu pagar em outra data</button>
      <button class="btn btn-outline" onclick="closeModal('modal-fc-resultado');fcPerguntarNaoEncontrei(${clienteId})">🚪 Não encontrei / sem resposta</button>
-     <button class="btn btn-green" onclick="closeModal('modal-fc-resultado');abrirPagamento(${clienteId})">💵 Pagou (registrar recebimento)</button>
+     <button class="btn btn-green" onclick="closeModal('modal-fc-resultado');iniciarAtendimentoMes(${clienteId})">⚡ Atendimento (receber + novo pedido)</button>
      <button class="btn btn-outline" onclick="closeModal('modal-fc-resultado');abrirRenegociar(${clienteId})">🔁 Vamos renegociar</button>`;
   document.getElementById('modal-fc-resultado').classList.add('open');
 }
