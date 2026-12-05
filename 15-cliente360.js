@@ -112,21 +112,44 @@ function abrirCliente360(id){
   document.getElementById('modal-c360').classList.add('open');
 }
 function c360Acao(fn){ closeModal('modal-c360'); fn(); }
+
+// v5.100.15 — Linha do tempo clicável: abre o detalhe do evento e, ao fechar, VOLTA para o Cliente 360
+// do mesmo cliente (mesma posição da rolagem). Vale para qualquer forma de fechar (X, Cancelar, Salvar, toque fora).
+function c360AbrirEv(tipo,id){
+  const cid=c360Id;
+  const mapa={venda:['modal-recibo',()=>abrirRecibo(id)], orc:['modal-venda',()=>editarVenda(id)], pag:['modal-extrato',()=>abrirExtrato(id)],
+              neg:['modal-crm-negocio',()=>crmEditarNegocio(id)], ativ:['modal-crm-ativ',()=>crmEditarAtividade(id)]};
+  const alvoDef=mapa[tipo]; if(!alvoDef) return;
+  const m=document.getElementById('modal-c360');
+  const rolagem=m&&m.querySelector('.modal')?m.querySelector('.modal').scrollTop:0;
+  m.classList.remove('open');            // não fecha por closeModal: mantém c360Id e c360Limite
+  try{ alvoDef[1](); }catch(e){ console.warn('[c360]',e); }
+  const alvo=document.getElementById(alvoDef[0]);
+  if(!alvo||!alvo.classList.contains('open')){ m.classList.add('open'); return; } // não abriu: volta já
+  const obs=new MutationObserver(()=>{
+    if(alvo.classList.contains('open')) return;
+    obs.disconnect();
+    if(!state.clientes.find(c=>c.id===cid)) return;
+    c360Id=cid; c360Render(); m.classList.add('open');
+    const box=m.querySelector('.modal'); if(box) box.scrollTop=rolagem;
+  });
+  obs.observe(alvo,{attributes:true,attributeFilter:['class']});
+}
 function c360VerMais(){ c360Limite+=40; c360Render(); }
 
 function c360Linha(c){
   const ev=[];
   state.vendas.filter(v=>v.clienteId===c.id&&v.data).forEach(v=>{
     const nomes=(v.itens||[]).slice(0,3).map(it=>typeof nomeItemVenda==='function'?nomeItemVenda(it):'item').join(', ')+((v.itens||[]).length>3?'…':'');
-    if(v.tipo==='orcamento') ev.push({d:v.data,o:v.id,ic:'file-text',t:'Orçamento '+fmt(v.total),s:nomes+(v.statusOrc==='aprovado'?' · aprovado':' · rascunho')});
-    else ev.push({d:v.data,o:v.id,ic:'shopping-cart',t:'Venda '+fmt(v.total),s:nomes+' · '+formaLabel(v.forma||'')+(v.status==='pago'?' · pago':' · em aberto')});
+    if(v.tipo==='orcamento') ev.push({d:v.data,o:v.id,ab:['orc',v.id],ic:'file-text',t:'Orçamento '+fmt(v.total),s:nomes+(v.statusOrc==='aprovado'?' · aprovado':' · rascunho')});
+    else ev.push({d:v.data,o:v.id,ab:['venda',v.id],ic:'shopping-cart',t:'Venda '+fmt(v.total),s:nomes+' · '+formaLabel(v.forma||'')+(v.status==='pago'?' · pago':' · em aberto')});
   });
-  state.pagamentos.filter(p=>p.clienteId===c.id&&p.data).forEach(p=>ev.push({d:p.data,o:p.id,ic:'banknote',t:(p.desconto?'Desconto concedido ':'Pagamento recebido ')+fmt(p.valor),s:p.desconto?(p.obs||''):(p.forma||''),cor:'var(--green)'}));
+  state.pagamentos.filter(p=>p.clienteId===c.id&&p.data).forEach(p=>ev.push({d:p.data,o:p.id,ab:['pag',p.clienteId],ic:'banknote',t:(p.desconto?'Desconto concedido ':'Pagamento recebido ')+fmt(p.valor),s:p.desconto?(p.obs||''):(p.forma||''),cor:'var(--green)'}));
   state.crmNegocios.filter(n=>n.clienteId===c.id).forEach(n=>{
-    ev.push({d:n.criadoEm||'',o:n.id,ic:'handshake',t:'Negócio: '+n.titulo,s:fmt(n.valor)});
-    if(n.fechadoEm) ev.push({d:n.fechadoEm,o:n.id+0.5,ic:n.etapa==='ganho'?'trophy':'x-circle',t:(n.etapa==='ganho'?'Negócio ganho: ':'Negócio perdido: ')+n.titulo,s:n.etapa==='perdido'&&n.motivoPerda?'Motivo: '+n.motivoPerda:fmt(n.valor),cor:n.etapa==='ganho'?'var(--green)':'var(--red)'});
+    ev.push({d:n.criadoEm||'',o:n.id,ab:['neg',n.id],ic:'handshake',t:'Negócio: '+n.titulo,s:fmt(n.valor)});
+    if(n.fechadoEm) ev.push({d:n.fechadoEm,o:n.id+0.5,ab:['neg',n.id],ic:n.etapa==='ganho'?'trophy':'x-circle',t:(n.etapa==='ganho'?'Negócio ganho: ':'Negócio perdido: ')+n.titulo,s:n.etapa==='perdido'&&n.motivoPerda?'Motivo: '+n.motivoPerda:fmt(n.valor),cor:n.etapa==='ganho'?'var(--green)':'var(--red)'});
   });
-  state.crmAtividades.filter(a=>a.clienteId===c.id&&a.data).forEach(a=>ev.push({d:a.data,o:a.id,ic:a.tipo==='whatsapp'?'message-circle':'calendar-check',t:a.titulo+(a.concluida?'':' (pendente)'),s:CRM_TIPOS_ATIV[a.tipo]||''}));
+  state.crmAtividades.filter(a=>a.clienteId===c.id&&a.data).forEach(a=>ev.push({d:a.data,o:a.id,ab:['ativ',a.id],ic:a.tipo==='whatsapp'?'message-circle':'calendar-check',t:a.titulo+(a.concluida?'':' (pendente)'),s:CRM_TIPOS_ATIV[a.tipo]||''}));
   state.crmNotas.filter(n=>n.clienteId===c.id).forEach(n=>ev.push({d:n.data||'',o:n.id,ic:'sticky-note',t:n.texto,s:'Nota',nota:n.id}));
   return ev.filter(e=>e.d).sort((a,b)=>b.d.localeCompare(a.d)||b.o-a.o);
 }
@@ -191,8 +214,9 @@ function c360Render(){
     <textarea class="form-control" id="c360-nota-texto" rows="2" maxlength="1000" placeholder="Ex: prefere entrega pela manhã; pagou com Pix no último pedido"></textarea>
     <div style="margin-top:6px;text-align:right"><button class="btn btn-primary btn-sm" onclick="c360AddNota()">Salvar nota</button></div>
     <div class="c360-secao">Linha do tempo</div>
-    ${mostra.length?`<div class="c360-tl">${mostra.map(e=>`<div class="c360-ev"><div class="c360-ic"${e.cor?` style="color:${e.cor}"`:''}><i data-lucide="${e.ic}" class="ic"></i></div>
+    ${mostra.length?`<div class="c360-tl">${mostra.map(e=>`<div class="c360-ev${e.ab?' c360-ev-click':''}"${e.ab?` role="button" tabindex="0" onclick="c360AbrirEv('${e.ab[0]}',${e.ab[1]})"`:''}><div class="c360-ic"${e.cor?` style="color:${e.cor}"`:''}><i data-lucide="${e.ic}" class="ic"></i></div>
       <div class="c360-ev-txt"><div>${escapeHtml(e.t)}</div><div class="crm-card-sub">${fmtDate(e.d)}${e.s?' · '+escapeHtml(e.s):''}</div></div>
+      ${e.ab?'<i data-lucide="chevron-right" class="ic c360-chev"></i>':''}
       ${e.nota?`<button class="icon-btn del" title="Excluir nota" onclick="c360DelNota(${e.nota})"><i data-lucide="trash-2" class="ic"></i></button>`:''}</div>`).join('')}</div>`
       :'<div class="crm-vazio">Sem histórico ainda.</div>'}
     ${linha.length>c360Limite?`<div style="text-align:center;margin-top:8px"><button class="btn btn-outline btn-sm" onclick="c360VerMais()">Ver mais (${linha.length-c360Limite})</button></div>`:''}`;

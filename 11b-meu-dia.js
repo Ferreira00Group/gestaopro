@@ -170,7 +170,6 @@ function meuDiaTirar(agId){
   const a = calAg().find(x=>x.id==agId); if(!a) return;
   const c = state.clientes.find(x=>x.id==a.clienteId);
   confirmarAcao('Tirar '+(c?c.nome:'este cliente')+' do dia '+fmtDate(a.data)+'? O agendamento é removido do calendário.', ()=>{
-    if(typeof fcAoRemoverAgenda==='function') fcAoRemoverAgenda(a);
     state.agenda = calAg().filter(x=>x.id!=agId);
     calSalvarLocal(); calRenderTudo(true);
     showToast('Tirado do dia');
@@ -183,7 +182,6 @@ function meuDiaAdiar(agId){
   fcPedirData({titulo:'Adiar', info:(c?c.nome:'')+' · hoje está em '+fmtDate(a.data), label:'Passar para o dia', padrao:calAddDias(base,1), atalhos:[1,2,7], obs:false,
     aoOk:(data)=>{
       a.data = data; a.status = 'agendado'; a.adiadoEm = today();
-      if(typeof fcAoAdiar==='function') fcAoAdiar(a);
       calSalvarLocal(); calRenderTudo(true);
       showToast('Adiado para '+fmtDate(data),'green');
     }});
@@ -366,7 +364,6 @@ function renderMeuDia(){
   const hoje = today();
   const dt = document.getElementById('meudia-data');
   if(dt) dt.textContent = fmtDate(meuDiaData());
-  if(typeof fcSincronizar==='function'){ try{ fcSincronizar(); }catch(e){ console.warn('[funil]',e); } }
   _meuDiaCtx = clienteCardCtx(); // v5.100.14: calculado uma vez para todos os cards do dia
 
   // seletor de rota (mantém a escolha mesmo se a rota foi excluída)

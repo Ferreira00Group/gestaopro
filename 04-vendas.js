@@ -380,11 +380,19 @@ function vcFmtAte(ate){ return ate?fmtDate(ate).slice(0,5):''; }
 // Dia 10 e Dia 30 = mês seguinte à data da venda (fevereiro/meses curtos caem no último dia).
 // "Data" abre o calendário (para vencer no mesmo mês). O input date #venda-vencimento continua sendo o valor real.
 let _vendaVencModo='';
+// v5.100.16: próxima ocorrência do dia (10 ou 30) com prazo MÍNIMO de 15 dias a partir da data da venda.
+// Ex.: venda em 05/12 → Dia 10 = 10/01 (10/12 daria só 5 dias) · Dia 30 = 30/12. Em fevereiro o dia 30 vira o último dia do mês.
+const VENDA_VENC_PRAZO_MIN = 15;
 function vendaVencDiaMesSeguinte(base,dia){
   const p=String(base||today()).slice(0,10).split('-').map(Number);
-  const t=p[0]*12+(p[1]-1)+1, ay=Math.floor(t/12), am=t%12;
-  const ult=new Date(Date.UTC(ay,am+1,0)).getUTCDate();
-  return ay+'-'+String(am+1).padStart(2,'0')+'-'+String(Math.min(dia,ult)).padStart(2,'0');
+  const baseMs=Date.UTC(p[0],p[1]-1,p[2]);
+  for(let k=0;k<3;k++){
+    const t=p[0]*12+(p[1]-1)+k, ay=Math.floor(t/12), am=t%12;
+    const ult=new Date(Date.UTC(ay,am+1,0)).getUTCDate();
+    const d=Math.min(dia,ult);
+    if((Date.UTC(ay,am,d)-baseMs)/86400000 >= VENDA_VENC_PRAZO_MIN)
+      return ay+'-'+String(am+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+  }
 }
 function vendaVencDepois(){
   if(typeof atualizarPainelCredito==='function') atualizarPainelCredito();
@@ -424,7 +432,7 @@ function vendaVencSync(reset){
     b.style.borderColor=on?'var(--gold)':''; b.style.background=on?'var(--gold-soft)':''; b.style.color=on?'var(--gold-2)':''; b.style.fontWeight=on?'800':''; };
   set('venda-venc-btn-10',modo==='10'); set('venda-venc-btn-30',modo==='30'); set('venda-venc-btn-data',modo==='data');
   const t=document.getElementById('venda-venc-data-txt');
-  if(t) t.textContent=(modo==='data'&&typeof fmtDate==='function')?fmtDate(val):'Data';
+  if(t) t.textContent=(modo&&typeof fmtDate==='function')?fmtDate(val):'Data'; // v5.100.16: Dia 10/30 também mostram a data calculada aqui
 }
 function vendaDataAlterada(){
   // Dia 10/Dia 30 acompanham a data da venda (mês seguinte a ela)
@@ -1557,16 +1565,21 @@ function aprovarOrcamento(id){
   marcarAlterado();
   showToast('Orçamento aprovado ✓','green');renderVendas();renderDashboard();
 }
-function converterOrcamentoEmVenda(id){
-  const o=state.vendas.find(v=>v.id===id);
-  if(!o){showToast('Orçamento não encontrado','red');return;}
+// v5.100.17: checagem de estoque separada para ser reaproveitada pelo Atendimento
+function orcamentoEstoqueOk(o){
   const necessidade={};
   o.itens.forEach(it=>{if(it.avulso||!it.produtoId)return;const k=`${it.produtoId}::${it.varianteId||''}`;necessidade[k]=(necessidade[k]||0)+it.qtd;});
   for(const k in necessidade){
     const [pid,vid]=k.split('::');
     const disp=getEstoqueAtual(parseInt(pid),vid?parseInt(vid):null);
-    if(disp<necessidade[k]){showToast(`Estoque insuficiente: ${getNomeCompletoItem(parseInt(pid),vid?parseInt(vid):null)}`,'red');return;}
+    if(disp<necessidade[k]){showToast(`Estoque insuficiente: ${getNomeCompletoItem(parseInt(pid),vid?parseInt(vid):null)}`,'red');return false;}
   }
+  return true;
+}
+function converterOrcamentoEmVenda(id){
+  const o=state.vendas.find(v=>v.id===id);
+  if(!o){showToast('Orçamento não encontrado','red');return;}
+  if(!orcamentoEstoqueOk(o)) return;
   abrirConfirmacaoConverterOrcamento(o);
 }
 function abrirConfirmacaoConverterOrcamento(o){
@@ -2236,7 +2249,59 @@ function pularRecebimentoAtendimentoMes(){
   abrirNovaVendaParaAtendimento(clienteId, 0, 'nenhum');
 }
 
-function abrirNovaVendaParaAtendimento(clienteId, valorPago, formaPago){
+// v5.100.17 — Orçamentos em aberto do cliente (rascunho ou aprovado, ainda não convertidos em venda)
+function atendimentoOrcamentosAbertos(clienteId){
+  return state.vendas.filter(v => v.tipo === 'orcamento' && v.clienteId === clienteId)
+    .sort((a,b) => String(b.data||'').localeCompare(String(a.data||'')));
+}
+function atendimentoPerguntarOrcamento(clienteId, orcs){
+  let m = document.getElementById('modal-atendimento-orc');
+  if(!m){
+    m = document.createElement('div'); m.className = 'modal-overlay'; m.id = 'modal-atendimento-orc';
+    m.innerHTML = '<div class="modal" style="max-width:440px"></div>';
+    document.body.appendChild(m);
+  }
+  const c = getCliente(clienteId);
+  const lista = orcs.map(o => {
+    const nomes = (o.itens||[]).slice(0,3).map(it => nomeItemVenda(it)).join(', ') + ((o.itens||[]).length > 3 ? '…' : '');
+    const st = o.statusOrc === 'aprovado' ? '<span class="badge badge-green">Aprovado</span>' : '<span class="badge badge-yellow">Rascunho</span>';
+    return `<div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong>${fmt(o.total)}</strong>${st}</div>
+      <div style="font-size:12.5px;color:var(--muted);margin:4px 0 8px">${fmtDate(o.data)} · ${escapeHtml(nomes)}</div>
+      <button class="btn btn-green btn-sm" style="width:100%" onclick="atendimentoUsarOrcamento(${o.id})">Usar este orçamento</button></div>`;
+  }).join('');
+  m.firstChild.innerHTML = `<div class="modal-header"><h3>${orcs.length > 1 ? 'Orçamentos em aberto' : 'Orçamento em aberto'}</h3><button class="modal-close" onclick="closeModal('modal-atendimento-orc')"><i data-lucide="x" class="ic"></i></button></div>
+    <div class="modal-body">
+      <p style="font-size:13px;color:var(--muted);margin:0 0 12px">${escapeHtml(c ? c.nome : 'O cliente')} tem ${orcs.length > 1 ? orcs.length + ' orçamentos' : 'um orçamento'} em aberto. Usar como pedido de hoje?</p>
+      ${lista}
+      <button class="btn btn-outline" style="width:100%;margin-top:4px" onclick="atendimentoPedidoNovo(${clienteId})">Pedido novo (catálogo vazio)</button>
+    </div>`;
+  m.classList.add('open');
+}
+function atendimentoPedidoNovo(clienteId){
+  closeModal('modal-atendimento-orc');
+  abrirNovaVendaParaAtendimento(clienteId, 0, null, true);
+}
+// Abre o orçamento como venda do Atendimento: vencimento +30 dias, data de hoje; ao salvar vira venda (sem duplicar)
+function atendimentoUsarOrcamento(orcId){
+  const o = state.vendas.find(v => v.id === orcId && v.tipo === 'orcamento'); if(!o){ showToast('Orçamento não encontrado','red'); return; }
+  if(!orcamentoEstoqueOk(o)) return;   // avisa e mantém a pergunta aberta (dá para escolher "Pedido novo")
+  closeModal('modal-atendimento-orc');
+  editarVenda(o.id);
+  setVendaTipo('venda');
+  const wrap = document.getElementById('venda-tipo-toggle-wrap'); if(wrap) wrap.style.display = 'none';
+  const dVenda = today(), dtVenc = creditoAddDias(dVenda, 30), c = getCliente(o.clienteId);
+  document.getElementById('venda-data').value = dVenda;
+  document.getElementById('venda-vencimento').value = dtVenc; _vendaVencModo = 'data'; vendaVencSync();
+  const tit = document.getElementById('modal-venda-title');
+  if(tit && c) tit.innerHTML = `Atendimento do Mês · ${escapeHtml(c.nome)} <span class="badge badge-yellow" style="font-size:11px;margin-left:6px">Venc: ${fmtDate(dtVenc)}</span>`;
+  showToast('Orçamento carregado. Confira e confirme a venda','green');
+}
+function abrirNovaVendaParaAtendimento(clienteId, valorPago, formaPago, ignorarOrcamento){
+  if(!ignorarOrcamento){
+    const orcs = atendimentoOrcamentosAbertos(clienteId);
+    if(orcs.length){ atendimentoPerguntarOrcamento(clienteId, orcs); return; }
+  }
   abrirNovaVenda();
   selecionarClienteVenda(clienteId);
   

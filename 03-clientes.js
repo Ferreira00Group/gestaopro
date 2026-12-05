@@ -122,13 +122,24 @@ function clienteSelosOpHtml(c, ctx, opts){
   if(prom) s.push(prom.estado === 'ativa'
     ? `<span class="badge badge-yellow">🤝 Prometeu ${fmtDate(prom.data)}</span>`
     : `<span class="badge badge-red">⚠️ Promessa quebrada ${fmtDate(prom.data)}</span>`);
-  if(typeof fcBadge === 'function'){ const fb = fcBadge(c.id); if(fb) s.push(fb); }
   if(!(opts && opts.semAgenda)){
     const ag = ctx.agPorCli[String(c.id)];
     if(ag) s.push(`<span class="badge badge-gray">📅 ${ag.tipo === 'cobranca' ? 'Cobrança' : 'Visita'} ${fmtDate(ag.data)}</span>`);
   }
   if(opts && opts.selosExtra) s.push(opts.selosExtra);
   return s.length ? `<div class="cc-selos">${s.join('')}</div>` : '';
+}
+
+// v5.100.16 — inclui o cliente no Meu dia de hoje (cobrança se há dívida vencida; visita nos demais casos)
+function clienteAddMeuDia(clienteId){
+  const hoje = today();
+  if(calAg().some(a => a.clienteId == clienteId && a.data === hoje && a.status === 'agendado')){ showToast('Este cliente já está no Meu dia de hoje'); return; }
+  const venc = clienteCardCtx().vencMaisAntigo[String(clienteId)];
+  calAg().push({id:calNovoId(), clienteId:Number(clienteId), data:hoje, tipo: venc ? 'cobranca' : 'visita', status:'agendado', obs:'', criadoEm:hoje});
+  calSalvarLocal(); calRenderTudo(true);
+  const pg = document.querySelector('.page.active');
+  if(pg && pg.id === 'page-clientes' && typeof renderClientes === 'function') renderClientes();
+  showToast('Incluído no Meu dia de hoje','green');
 }
 
 // Abre o trajeto até o cliente (pin → link de localização → endereço)
@@ -249,7 +260,9 @@ function clienteCardHtml(c, ctx, opts){
           ? `<button class="btn btn-green btn-sm" onclick="abrirPagamento(${c.id})" title="Receber pagamento"><i data-lucide="banknote" class="ic"></i> Receber</button>` 
           : `<button class="btn btn-outline btn-sm" onclick="abrirExtrato(${c.id})" title="Extrato financeiro"><i data-lucide="file-text" class="ic"></i> Extrato</button>`}
         ${(saldo > 0.009 && !arquivado) ? `<button class="btn btn-outline btn-sm" onclick="abrirRenegociar(${c.id})" title="Renegociar dívida"><i data-lucide="refresh-cw" class="ic"></i> Renegociar</button>` : ''}
-        ${(saldo > 0.009 && !arquivado && typeof fcAdicionarUI==='function') ? `<button class="btn btn-outline btn-sm" onclick="fcAdicionarUI(${c.id})" title="Acompanhar no funil de cobrança"><i data-lucide="kanban" class="ic"></i> Funil</button>` : ''}
+        ${(!dia && !arquivado) ? (ctx.agPorCli[String(c.id)] && ctx.agPorCli[String(c.id)].data === hojeAt
+            ? `<button class="btn btn-outline btn-sm" onclick="clienteAddMeuDia(${c.id})" title="Já está no Meu dia de hoje"><i data-lucide="calendar-check" class="ic"></i> No dia ✓</button>`
+            : `<button class="btn btn-outline btn-sm" onclick="clienteAddMeuDia(${c.id})" title="Incluir no Meu dia de hoje"><i data-lucide="calendar-plus" class="ic"></i> Meu dia</button>`) : ''}
         ${c.tel ? `<button class="btn btn-whatsapp btn-sm" onclick="cobrarWhatsapp(${c.id})" title="Enviar WhatsApp"><i data-lucide="message-circle" class="ic"></i></button>` : ''}
         ${(!dia && !arquivado && (clienteTemPin(c) || c.locLink || c.end)) ? `<button class="btn btn-outline btn-sm" onclick="clienteIrAte(${c.id})" title="Abrir o trajeto até o cliente"><i data-lucide="navigation" class="ic"></i> Ir até lá</button>` : ''}
         ${dia ? '' : arquivado

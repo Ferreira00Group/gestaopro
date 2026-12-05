@@ -1,4 +1,23 @@
-# GestãoPRO v5.100.14
+# GestãoPRO v5.100.17
+
+## Versão 5.100.17 — Atendimento usa o orçamento em aberto do cliente
+
+- Ao abrir o pedido no **⚡ Atendimento** (com recebimento, sem recebimento ou cliente em dia), se o cliente tiver **orçamento em aberto** (rascunho ou aprovado), o app pergunta: **Usar este orçamento** (um botão por orçamento, com valor, data e itens) ou **Pedido novo** (catálogo vazio).
+- **Usar orçamento:** confere o estoque, abre a venda com os itens do orçamento (data de hoje, vencimento +30 dias) e, ao confirmar, o orçamento vira venda — sem duplicar. A trava de crédito continua valendo.
+- Código: a checagem de estoque do orçamento virou `orcamentoEstoqueOk`, usada também pela conversão manual.
+
+## Versão 5.100.16 — Vencimento Dia 10/Dia 30 · botão Meu dia · funil de cobrança removido
+
+- **Vencimento do fiado (Dia 10 | Dia 30 | Data):** passa a ser a **próxima ocorrência do dia com prazo mínimo de 15 dias** (venda em 05/12: Dia 10 = 10/01, Dia 30 = 30/12). Ao escolher Dia 10 ou Dia 30, o botão fica selecionado e a **data calculada aparece no terceiro botão**. Em fevereiro o dia 30 vira o último dia do mês.
+- **Botão "Meu dia" no card do cliente** (substitui o "Funil"): um toque inclui o cliente no Meu dia de hoje (cobrança se há dívida vencida, visita nos demais casos). Se já estiver no dia, mostra "No dia ✓".
+- **Funil de cobrança removido:** saem a aba Cobrança do CRM, os cards/etapas e o selo "Funil". Ficam o **Resultado** (Prometeu pagar, Não encontrei, Atendimento, Renegociar), o Adiar e as promessas. Prometeu e Não encontrei substituem a cobrança agendada anterior do cliente. Os dados antigos (`state.funilCobranca`) permanecem no backup, sem uso.
+- Arquivo `23-funil-cobranca.js` substituído por `23-resultado-cobranca.js` (o antigo pode ser apagado do GitHub).
+
+## Versão 5.100.15 — Linha do tempo do Cliente 360 clicável
+
+- Cada item da linha do tempo abre o seu detalhe: **Venda** → recibo; **Orçamento** → edição; **Pagamento/Desconto** → extrato do cliente; **Negócio** → edição do negócio; **Atividade** → edição da atividade. Notas continuam só com o botão de excluir.
+- Ao fechar (X, Cancelar, Salvar ou toque fora), o app **volta para o Cliente 360** do mesmo cliente, na mesma posição da rolagem.
+- Itens clicáveis ganham seta `›` e destaque ao tocar.
 
 ## Versão 5.100.14 — Card único do cliente (Clientes, cartão escaneado e Meu dia)
 
