@@ -293,8 +293,29 @@ function docComprovantePag(i){
   const quitado = !(i.saldoRestante > 0.009);
   const doc = {sub:'Comprovante de Pagamento', data:fmtDate(i.data), cliente:docClienteBloco(c), secoes:[sec],
     destaque:{l:quitado ? 'Saldo' : 'Saldo restante', v:quitado ? 'Quitado' : fmt(i.saldoRestante), cor:quitado ? 'green' : 'red'}};
-  if(!quitado) doc.pix = docPixCard();
+  if(!quitado && !i.semPix) doc.pix = docPixCard();
   return doc;
+}
+// v5.100.18 — reabre o comprovante de UM pagamento já registrado (linha do tempo do Cliente 360).
+// O saldo restante é o saldo logo depois daquele pagamento (e do desconto ligado a ele), vindo do extrato.
+// Sem Pix: o saldo daquele dia pode já ter mudado.
+function abrirComprovantePagamento(pagId){
+  let p = state.pagamentos.find(x => x.id == pagId);
+  if(!p) return;
+  if(p.desconto && p.descontoDe != null){
+    const pai = state.pagamentos.find(x => x.id == p.descontoDe);
+    if(pai) p = pai;
+  }
+  if(p.desconto){ abrirExtrato(p.clienteId); return; } // desconto sem pagamento de origem: mostra o extrato
+  const dsc = state.pagamentos.find(x => x.desconto && x.descontoDe == p.id);
+  const ex = getExtratoCliente(p.clienteId);
+  const ids = [p.id].concat(dsc ? [dsc.id] : []);
+  const movs = ex.linhas.filter(m => m.tipo === 'pagamento' && ids.includes(m.id));
+  const saldoApos = movs.length ? movs[movs.length - 1].saldo : ex.saldoFinal;
+  const i = {clienteId:p.clienteId, valor:p.valor, encargo:p.encargo || 0, desconto:dsc ? dsc.valor : 0,
+    forma:p.forma, data:p.data, saldoRestante:Math.max(0, round2(saldoApos)), semPix:true};
+  envioDocAbrir({titulo:'Comprovante de pagamento', clienteId:i.clienteId, texto:gerarTextoComprovante(i), doc:()=>docComprovantePag(i),
+    pix:'', pixSoNoPrint:true, nomeArq:'comprovante-pagamento'});
 }
 function perguntarComprovante(i){
   const quitado = !(i.saldoRestante > 0.009);

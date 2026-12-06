@@ -117,7 +117,10 @@ function c360Acao(fn){ closeModal('modal-c360'); fn(); }
 // do mesmo cliente (mesma posição da rolagem). Vale para qualquer forma de fechar (X, Cancelar, Salvar, toque fora).
 function c360AbrirEv(tipo,id){
   const cid=c360Id;
-  const mapa={venda:['modal-recibo',()=>abrirRecibo(id)], orc:['modal-venda',()=>editarVenda(id)], pag:['modal-extrato',()=>abrirExtrato(id)],
+  // v5.100.18: venda → tela Vendas já filtrada nessa venda (fecha o Cliente 360)
+  if(tipo==='venda'){ c360Acao(()=>gotoVendaId(id)); return; }
+  // v5.100.18: pagamento → comprovante só daquele pagamento (antes abria o extrato inteiro)
+  const mapa={orc:['modal-venda',()=>editarVenda(id)], pag:['modal-envio-doc',()=>abrirComprovantePagamento(id)],
               neg:['modal-crm-negocio',()=>crmEditarNegocio(id)], ativ:['modal-crm-ativ',()=>crmEditarAtividade(id)]};
   const alvoDef=mapa[tipo]; if(!alvoDef) return;
   const m=document.getElementById('modal-c360');
@@ -142,9 +145,14 @@ function c360Linha(c){
   state.vendas.filter(v=>v.clienteId===c.id&&v.data).forEach(v=>{
     const nomes=(v.itens||[]).slice(0,3).map(it=>typeof nomeItemVenda==='function'?nomeItemVenda(it):'item').join(', ')+((v.itens||[]).length>3?'…':'');
     if(v.tipo==='orcamento') ev.push({d:v.data,o:v.id,ab:['orc',v.id],ic:'file-text',t:'Orçamento '+fmt(v.total),s:nomes+(v.statusOrc==='aprovado'?' · aprovado':' · rascunho')});
-    else ev.push({d:v.data,o:v.id,ab:['venda',v.id],ic:'shopping-cart',t:'Venda '+fmt(v.total),s:nomes+' · '+formaLabel(v.forma||'')+(v.status==='pago'?' · pago':' · em aberto')});
+    else{
+      // v5.100.18: código da venda + descrição + status calculado (o mesmo da tela Vendas, que considera pagamentos e renegociação)
+      let stPago=(v.status==='pago');
+      try{ if(typeof situacaoVenda==='function') stPago=(situacaoVenda(v).status==='pago'); }catch(e){}
+      ev.push({d:v.data,o:v.id,ab:['venda',v.id],ic:'shopping-cart',t:'Venda '+fmt(v.total),s:'VD'+String(v.id).padStart(4,'0')+' · '+nomes+(stPago?' · pago':' · em aberto')});
+    }
   });
-  state.pagamentos.filter(p=>p.clienteId===c.id&&p.data).forEach(p=>ev.push({d:p.data,o:p.id,ab:['pag',p.clienteId],ic:'banknote',t:(p.desconto?'Desconto concedido ':'Pagamento recebido ')+fmt(p.valor),s:p.desconto?(p.obs||''):(p.forma||''),cor:'var(--green)'}));
+  state.pagamentos.filter(p=>p.clienteId===c.id&&p.data).forEach(p=>ev.push({d:p.data,o:p.id,ab:['pag',p.id],ic:'banknote',t:(p.desconto?'Desconto concedido ':'Pagamento recebido ')+fmt(p.valor),s:p.desconto?(p.obs||''):(p.forma||''),cor:'var(--green)'}));
   state.crmNegocios.filter(n=>n.clienteId===c.id).forEach(n=>{
     ev.push({d:n.criadoEm||'',o:n.id,ab:['neg',n.id],ic:'handshake',t:'Negócio: '+n.titulo,s:fmt(n.valor)});
     if(n.fechadoEm) ev.push({d:n.fechadoEm,o:n.id+0.5,ab:['neg',n.id],ic:n.etapa==='ganho'?'trophy':'x-circle',t:(n.etapa==='ganho'?'Negócio ganho: ':'Negócio perdido: ')+n.titulo,s:n.etapa==='perdido'&&n.motivoPerda?'Motivo: '+n.motivoPerda:fmt(n.valor),cor:n.etapa==='ganho'?'var(--green)':'var(--red)'});

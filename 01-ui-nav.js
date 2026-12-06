@@ -574,6 +574,7 @@ function toggleNavGroup(id){
 // Filtros de atalho vindos dos cards do painel (não persistem: ficam só em memória e são
 // limpos sempre que a pessoa entra na tela pelo menu — ver goto()).
 let vendaDiaFiltro='';          // 'AAAA-MM-DD' ou ''
+let vendaIdFiltro=null;         // v5.100.18: id de uma venda específica (vindo da linha do tempo do Cliente 360) ou null
 let finDiaFiltro=null;          // {data, modo:'recebido'|'gastos'} ou null
 let estoqueBaixoFiltro=false;   // true = só itens abaixo do mínimo
 
@@ -638,7 +639,7 @@ function goto(page, semHistorico=false){
   if(page!=='clientes'&&typeof clienteFocoLimpar==='function') clienteFocoLimpar();
   if(page==='clientes'&&typeof limparFiltrosClientes==='function') limparFiltrosClientes();
   // entrar pelo menu sempre abre sem os filtros de atalho do painel
-  if(page==='vendas') vendaDiaFiltro='';
+  if(page==='vendas'){ vendaDiaFiltro=''; vendaIdFiltro=null; }
   if(page==='financeiro') finDiaFiltro=null;
   if(page==='meudia'&&typeof meuDiaDia!=='undefined') meuDiaDia='';
   if(page==='estoque') estoqueBaixoFiltro=false;
@@ -651,6 +652,15 @@ function gotoVendasHoje(){
   state.venda_filter='';
   const bv=document.querySelector('#page-vendas .search-input'); if(bv) bv.value='';
   vendaDiaFiltro=today();
+  filterVendaTipo('');
+}
+// v5.100.18 — abre a tela Vendas mostrando só uma venda (usado pela linha do tempo do Cliente 360)
+function gotoVendaId(id){
+  goto('vendas');
+  state.venda_filter='';
+  const bv=document.querySelector('#page-vendas .search-input'); if(bv) bv.value='';
+  vendaDiaFiltro='';
+  vendaIdFiltro=id;
   filterVendaTipo('');
 }
 function gotoFinanceiroDia(modo){

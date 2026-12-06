@@ -1,4 +1,10 @@
-# GestãoPRO v5.100.17
+# GestãoPRO v5.100.18
+
+## Versão 5.100.18 — Linha do tempo do Cliente 360: venda e pagamento abrem o item certo
+
+- **Venda:** a linha mostra `VD0000 · descrição dos itens · pago/em aberto`. O status agora usa o mesmo cálculo da tela Vendas (considera pagamentos e renegociação) — antes lia o campo gravado e mostrava "em aberto" em venda já quitada. O toque abre a **tela Vendas já filtrada nessa venda**, com o selo "Venda VD…" e o ✕ para limpar o filtro.
+- **Pagamento:** o toque abre o **comprovante só daquele pagamento** (data, forma, valor, desconto, juros/multa e saldo restante logo depois dele, ou "Quitado"), com envio por texto ou print. Antes abria o extrato inteiro. Tocar na linha de desconto abre o comprovante do pagamento a que ele pertence. O comprovante reaberto não leva Pix.
+- O recibo da venda (ícone no card) não foi alterado.
 
 ## Versão 5.100.17 — Atendimento usa o orçamento em aberto do cliente
 
