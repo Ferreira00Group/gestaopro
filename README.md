@@ -1,4 +1,13 @@
-# GestãoPRO v5.100.18
+# GestãoPRO v5.100.19
+
+## Versão 5.100.19 — Card do cliente mais limpo
+
+- **Sem informação repetida:** o selo "Devendo R$ X" saiu (o saldo já aparece no campo Saldo). O atraso aparece uma vez, numa faixa "Atrasado há X dias" dentro do card; o Próximo Vencimento mostra só a data. O selo "Em dia ✓" continua para cliente sem dívida.
+- **Telefone tocável:** o número aparece formatado, em verde, e ao tocar abre a conversa do WhatsApp do cliente. Sem telefone: "Sem telefone".
+- **Botões:** Atendimento é o botão principal (largura toda). Embaixo, atalhos compactos: Meu dia, Ir até lá, Cobrar e Editar. Venda, Receber/Extrato, Renegociar e Excluir saíram do card.
+- **Cobrar:** o botão verde agora se chama "Cobrar" (abre a cobrança com valor, Pix e mensagem) e só aparece quando há saldo devedor.
+- **Cliente 360:** ganhou o botão Renegociar (só com dívida) e, no fim da tela, "Excluir cliente" (com a confirmação de sempre, separado dos outros botões).
+- Vale para a tela Clientes, o Meu dia e o cartão escaneado, que usam o mesmo card.
 
 ## Versão 5.100.18 — Linha do tempo do Cliente 360: venda e pagamento abrem o item certo
 

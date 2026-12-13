@@ -194,6 +194,7 @@ function c360Render(){
       <button class="btn btn-outline btn-sm" onclick="c360Acao(()=>crmNovaAtividade({clienteId:${c.id}}))">+ Atividade</button>
       <button class="btn btn-outline btn-sm" onclick="c360Acao(()=>abrirExtrato(${c.id}))">Extrato</button>
       <button class="btn btn-outline btn-sm" onclick="c360Acao(()=>editarCliente(${c.id}))">Editar</button>
+      ${(getSaldoCliente(c.id)>0.009 && estaAtivo(c))?`<button class="btn btn-outline btn-sm" style="border-color:rgba(246,181,42,.6);color:var(--gold)" onclick="c360Acao(()=>abrirRenegociar(${c.id}))">Renegociar</button>`:''}
     </div>
     ${scoreObj ? `<div class="c360-secao">Score de Crédito (${scoreObj.score}/100)</div>
     <div class="score-breakdown-card">
@@ -227,7 +228,8 @@ function c360Render(){
       ${e.ab?'<i data-lucide="chevron-right" class="ic c360-chev"></i>':''}
       ${e.nota?`<button class="icon-btn del" title="Excluir nota" onclick="c360DelNota(${e.nota})"><i data-lucide="trash-2" class="ic"></i></button>`:''}</div>`).join('')}</div>`
       :'<div class="crm-vazio">Sem histórico ainda.</div>'}
-    ${linha.length>c360Limite?`<div style="text-align:center;margin-top:8px"><button class="btn btn-outline btn-sm" onclick="c360VerMais()">Ver mais (${linha.length-c360Limite})</button></div>`:''}`;
+    ${linha.length>c360Limite?`<div style="text-align:center;margin-top:8px"><button class="btn btn-outline btn-sm" onclick="c360VerMais()">Ver mais (${linha.length-c360Limite})</button></div>`:''}
+    ${estaAtivo(c)?`<div style="margin-top:28px;padding-top:14px;border-top:1px solid rgba(255,255,255,.07);text-align:center"><button class="btn btn-outline btn-sm" style="border-color:rgba(229,96,79,.55);color:var(--red)" onclick="c360Acao(()=>excluirCliente(${c.id}))"><i data-lucide="trash-2" class="ic"></i> Excluir cliente</button></div>`:''}`;
 }
 
 // ── Modelos de mensagem ──

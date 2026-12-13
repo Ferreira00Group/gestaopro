@@ -2388,3 +2388,15 @@ body:has(#qa-sheet.open) #btn-flutuante-ia{display:none!important}
 .c360-ev-click{cursor:pointer;border-radius:10px;padding:6px 4px;margin:0 -4px;transition:background .12s ease;-webkit-tap-highlight-color:transparent}
 .c360-ev-click:active{background:rgba(201,162,75,.12)}
 .c360-chev{flex:0 0 auto;align-self:center;color:var(--muted);opacity:.7}
+
+
+/* v5.100.19 — card do cliente: Atendimento em destaque, atalhos compactos, faixa única de atraso, telefone tocável */
+.cc-acoes .cc-atend{flex:1 1 100%;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:42px;font-size:14px;border-radius:12px}
+.cc-acoes .cc-atalhos{flex:1 1 100%;display:flex;gap:8px}
+.cc-acoes .cc-atalhos .btn{flex:1 1 0;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:9px 4px;font-size:12px;white-space:nowrap}
+.cc-atraso{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:12px;font-size:13px;font-weight:700;color:var(--red);background:rgba(229,96,79,.12);border:1px solid rgba(229,96,79,.32)}
+.cc-atraso .ic{width:18px;height:18px}
+.cc-atraso-1{color:#F0903C;background:rgba(240,144,60,.12);border-color:rgba(240,144,60,.32)}
+.cc-atraso-3{animation:badge-atraso-pulse 1.5s ease-in-out infinite}
+.cliente-card a.cc-tel{display:inline-flex;align-items:center;gap:5px;color:#25D366;text-decoration:none;font-weight:600}
+.cliente-card a.cc-tel .ic{color:#25D366}

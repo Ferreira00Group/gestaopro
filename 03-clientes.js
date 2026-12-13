@@ -150,6 +150,14 @@ function clienteIrAte(clienteId){
   else if(c.end) window.open('https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(c.end), '_blank');
 }
 
+// v5.100.19 — telefone no card: formatado e tocável (abre a conversa do WhatsApp do cliente)
+function fmtTelCard(t){
+  let d=String(t||'').replace(/\D/g,'');
+  if(d.length>=12 && d.startsWith('55')) d=d.slice(2);
+  if(d.length===11) return `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`;
+  if(d.length===10) return `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`;
+  return String(t||'');
+}
 // opts: {modo:'lista'|'dia', foco, ordem (nº da parada), selosExtra, semAgenda, infoHtml, extraHtml}
 function clienteCardHtml(c, ctx, opts){
   opts = opts || {};
@@ -178,15 +186,29 @@ function clienteCardHtml(c, ctx, opts){
     // devendo no prazo (azul) ou em dia (verde)
     const vencAtraso = vencMaisAntigo[String(c.id)];
     const diasAtraso = vencAtraso ? -diasParaVencimento(vencAtraso, hojeAt) : 0;
-    let seloStatus;
+    // v5.100.19: o selo não repete o que o card já mostra — o saldo fica no campo "Saldo" e o atraso numa faixa única no corpo do card
+    let seloStatus = '';
+    let faixaAtrasoHtml = '';
     if(saldo > 0 && diasAtraso > 0){
       const faixaAtraso = diasAtraso > 60 ? 3 : diasAtraso > 15 ? 2 : 1;
-      seloStatus = `<span class="badge badge-atraso-${faixaAtraso}" title="Parcela mais antiga venceu em ${fmtDate(vencAtraso)}">Atrasado há ${diasAtraso} dia${diasAtraso > 1 ? 's' : ''}</span>`;
-    } else if(saldo > 0){
-      seloStatus = `<span class="badge badge-prazo">Devendo ${fmt(saldo)}</span>`;
-    } else {
+      faixaAtrasoHtml = `<div class="cc-atraso cc-atraso-${faixaAtraso}" title="Parcela mais antiga venceu em ${fmtDate(vencAtraso)}"><i data-lucide="alert-circle" class="ic"></i> Atrasado há ${diasAtraso} dia${diasAtraso > 1 ? 's' : ''}</div>`;
+    } else if(saldo <= 0){
       seloStatus = `<span class="badge badge-green">Em dia ✓</span>`;
     }
+
+    // v5.100.19: Venda, Receber, Renegociar e Excluir saíram do card (Venda/Receber já existem no início; Renegociar e Excluir ficam no Cliente 360).
+    // Atendimento é o botão principal; embaixo, atalhos compactos. O botão verde agora é "Cobrar" (abre a cobrança) e só aparece com saldo devedor.
+    const noDia = !!(ctx.agPorCli && ctx.agPorCli[String(c.id)] && ctx.agPorCli[String(c.id)].data === hojeAt);
+    const atalhosHtml = [
+      (!dia && !arquivado) ? (noDia
+        ? `<button class="btn btn-outline btn-sm" onclick="clienteAddMeuDia(${c.id})" title="Já está no Meu dia de hoje"><i data-lucide="calendar-check" class="ic"></i> No dia ✓</button>`
+        : `<button class="btn btn-outline btn-sm" onclick="clienteAddMeuDia(${c.id})" title="Incluir no Meu dia de hoje"><i data-lucide="calendar-plus" class="ic"></i> Meu dia</button>`) : '',
+      (!dia && !arquivado && (clienteTemPin(c) || c.locLink || c.end)) ? `<button class="btn btn-outline btn-sm" onclick="clienteIrAte(${c.id})" title="Abrir o trajeto até o cliente"><i data-lucide="navigation" class="ic"></i> Ir até lá</button>` : '',
+      (c.tel && saldo > 0.009 && !arquivado) ? `<button class="btn btn-whatsapp btn-sm" onclick="cobrarWhatsapp(${c.id})" title="Cobrar pelo WhatsApp"><i data-lucide="message-circle" class="ic"></i> Cobrar</button>` : '',
+      dia ? '' : arquivado
+        ? `<button class="btn btn-outline btn-sm" onclick="reativarCliente(${c.id})">↩️ Reativar</button>`
+        : `<button class="btn btn-outline btn-sm" onclick="editarCliente(${c.id})" title="Editar"><i data-lucide="pencil" class="ic"></i> Editar</button>`
+    ].join('');
 
     return `
     <div class="cliente-card ${arquivado ? 'arquivado' : ''} ${opts.foco ? 'cliente-card-foco' : ''} ${dia ? 'cliente-card-dia' : ''}" id="${dia ? 'meudia-card-' : 'cliente-card-'}${c.id}">
@@ -219,7 +241,7 @@ function clienteCardHtml(c, ctx, opts){
           ${dia ? '' : `          <div class="card-metric-item">
             <span class="card-metric-label">Telefone</span>
             <span class="card-metric-val">
-              ${c.tel ? `<a href="tel:${escapeHtml(c.tel)}" style="color:inherit;text-decoration:none">${escapeHtml(c.tel)}</a>` : '<span style="color:var(--muted)">—</span>'}
+              ${(c.tel && String(c.tel).replace(/\D/g,'')) ? `<a href="#" class="cc-tel" onclick="event.preventDefault();event.stopPropagation();abrirWhatsApp('${String(c.tel).replace(/\D/g,'')}','')" title="Abrir conversa no WhatsApp"><i data-lucide="message-circle" class="ic ic-sm"></i> ${escapeHtml(fmtTelCard(c.tel))}</a>` : (c.tel ? escapeHtml(c.tel) : '<span style="color:var(--muted)">Sem telefone</span>')}
             </span>
           </div>`}
           <div class="card-metric-item">
@@ -247,30 +269,16 @@ function clienteCardHtml(c, ctx, opts){
           </div>`}
           <div class="card-metric-item">
             <span class="card-metric-label">Próximo Vencimento</span>
-            <span class="card-metric-val" style="color:${proxVenc.atraso > 0 ? 'var(--red)' : 'var(--muted)'}">${proxVenc.data ? relProximoVencimentoTexto(proxVenc) : '—'}</span>
+            <span class="card-metric-val" style="color:${proxVenc.atraso > 0 ? 'var(--red)' : 'var(--muted)'}">${proxVenc.data ? fmtDate(proxVenc.data) : '—'}</span>
           </div>
         </div>
+        ${faixaAtrasoHtml}
       </div>
 
       ${dia && opts.infoHtml ? `<div class="cc-info">${opts.infoHtml}</div>` : ''}
-      <div class="cliente-card-actions">
-        <button class="btn btn-sm" style="background:linear-gradient(135deg,#F6B52A,#C98C14);color:#000;font-weight:800;border:none;box-shadow:0 2px 6px rgba(201,140,20,.3)" onclick="iniciarAtendimentoMes(${c.id})" title="Atendimento Mensal de Rota (Receber + Novo Pedido)"><i data-lucide="zap" class="ic"></i> Atendimento</button>
-        <button class="btn btn-outline btn-sm" onclick="cartoesNovaVendaPara(${c.id})" title="Nova Venda"><i data-lucide="shopping-cart" class="ic"></i> Venda</button>
-        ${saldo > 0 
-          ? `<button class="btn btn-green btn-sm" onclick="abrirPagamento(${c.id})" title="Receber pagamento"><i data-lucide="banknote" class="ic"></i> Receber</button>` 
-          : `<button class="btn btn-outline btn-sm" onclick="abrirExtrato(${c.id})" title="Extrato financeiro"><i data-lucide="file-text" class="ic"></i> Extrato</button>`}
-        ${(saldo > 0.009 && !arquivado) ? `<button class="btn btn-outline btn-sm" onclick="abrirRenegociar(${c.id})" title="Renegociar dívida"><i data-lucide="refresh-cw" class="ic"></i> Renegociar</button>` : ''}
-        ${(!dia && !arquivado) ? (ctx.agPorCli[String(c.id)] && ctx.agPorCli[String(c.id)].data === hojeAt
-            ? `<button class="btn btn-outline btn-sm" onclick="clienteAddMeuDia(${c.id})" title="Já está no Meu dia de hoje"><i data-lucide="calendar-check" class="ic"></i> No dia ✓</button>`
-            : `<button class="btn btn-outline btn-sm" onclick="clienteAddMeuDia(${c.id})" title="Incluir no Meu dia de hoje"><i data-lucide="calendar-plus" class="ic"></i> Meu dia</button>`) : ''}
-        ${c.tel ? `<button class="btn btn-whatsapp btn-sm" onclick="cobrarWhatsapp(${c.id})" title="Enviar WhatsApp"><i data-lucide="message-circle" class="ic"></i></button>` : ''}
-        ${(!dia && !arquivado && (clienteTemPin(c) || c.locLink || c.end)) ? `<button class="btn btn-outline btn-sm" onclick="clienteIrAte(${c.id})" title="Abrir o trajeto até o cliente"><i data-lucide="navigation" class="ic"></i> Ir até lá</button>` : ''}
-        ${dia ? '' : arquivado
-          ? `<button class="btn btn-outline btn-sm" onclick="reativarCliente(${c.id})" style="margin-left:auto">↩️ Reativar</button>`
-          : `<div style="margin-left:auto;display:flex;gap:4px">
-              <button class="icon-btn edit" onclick="editarCliente(${c.id})" title="Editar"><i data-lucide="pencil" class="ic"></i></button>
-              <button class="icon-btn del" onclick="excluirCliente(${c.id})" title="Excluir/Arquivar"><i data-lucide="trash-2" class="ic"></i></button>
-            </div>`}
+      <div class="cliente-card-actions cc-acoes">
+        <button class="btn btn-sm cc-atend" style="background:linear-gradient(135deg,#F6B52A,#C98C14);color:#000;font-weight:800;border:none;box-shadow:0 2px 6px rgba(201,140,20,.3)" onclick="iniciarAtendimentoMes(${c.id})" title="Atendimento Mensal de Rota (Receber + Novo Pedido)"><i data-lucide="zap" class="ic"></i> Atendimento</button>
+        ${atalhosHtml ? `<div class="cc-atalhos">${atalhosHtml}</div>` : ''}
       </div>
       ${dia && opts.extraHtml ? `<div class="cc-extra">${opts.extraHtml}</div>` : ''}
     </div>`;
